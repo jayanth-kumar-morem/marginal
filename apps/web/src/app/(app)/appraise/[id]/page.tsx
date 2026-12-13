@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { pageChain } from '@/lib/chain';
 import { listingNote, listingTitle, term } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { loadListing, statusNote } from '@/lib/listings';
 import { roomSealTarget } from '@/lib/sell';
 import type { ClearingConfig } from '@/lib/records';
@@ -35,7 +35,7 @@ export default async function AppraisePage({ params }: { params: Promise<{ id: s
   const config = loadConfig();
   const mode = await currentMode();
   const technical = mode === 'technical';
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   const loaded = await Promise.all([
     loadListing(chain, config.clearing, listingId),
     chain.view<ClearingConfig>(config.clearing, 'config'),

@@ -22,7 +22,7 @@ import {
   type ComplianceDeps,
   type SealedDelivery,
 } from "../../../lib/compliance";
-import { loadConfig } from "../../../lib/config.server";
+import { loadConfig, serverRpcUrl } from "../../../lib/config.server";
 
 /** The audit chain's step, from the one implementation the contract itself uses (§3.10). */
 const step: AuditStep = (prevHead, entry) =>
@@ -33,7 +33,7 @@ function deps(): ComplianceDeps {
   const config = loadConfig();
   return {
     config,
-    chain: pageChain(config.rpcUrl),
+    chain: pageChain(serverRpcUrl()),
     step,
     fetchImpl: globalThis.fetch,
     decodeDelivery: (bytes) => call("delivery_decode", { bytes }) as SealedDelivery,

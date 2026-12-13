@@ -17,7 +17,7 @@ import { LoadError } from '@/components/load-error';
 import { Technical } from '@/components/view-mode';
 import { pageChain } from '@/lib/chain';
 import { money, term } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { loadOverview, whole } from '@/lib/overview';
 import { pickTourRecords, stepHref, TOUR_IDS } from '@/lib/tours';
 import { currentMode } from '@/lib/view-mode.server';
@@ -29,7 +29,7 @@ export const dynamic = 'force-dynamic';
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ tour?: string }> }) {
   const config = loadConfig();
   const mode = await currentMode();
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   const loaded = await loadOverview(chain, config.clearing).catch(
     (error: unknown) => (error instanceof Error ? error : new Error(String(error))),
   );

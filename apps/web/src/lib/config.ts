@@ -137,3 +137,18 @@ export function configFrom(env: Record<string, string | undefined>, manifest?: M
     keyMode: keyMode(env.MARGINAL_KEY_MODE, profile),
   };
 }
+
+/**
+ * The RPC endpoints the server reads the chain through: `MARGINAL_SERVER_RPC_URL` when it is set,
+ * otherwise the public `config.rpcUrl`.
+ *
+ * It is a separate setting because it carries API keys (in a URL, or after `|` as a header; see
+ * `endpointOf` in `chain.ts`), and `rpcUrl` is not secret: it is sent to the browser and written
+ * into the CSP. A keyed list gets each provider's own allowance instead of sharing a free public
+ * endpoint's with everyone else on a host's outbound IP. Nothing that reaches a client may be built
+ * from this.
+ */
+export function serverRpc(env: Record<string, string | undefined>, config: WebConfig): string {
+  const keyed = env.MARGINAL_SERVER_RPC_URL?.trim();
+  return keyed === undefined || keyed === "" ? config.rpcUrl : keyed;
+}

@@ -6,7 +6,7 @@ import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { pageChain } from '@/lib/chain';
 import { term } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { loadListings } from '@/lib/listings';
 import { currentMode } from '@/lib/view-mode.server';
 
@@ -19,7 +19,7 @@ export default async function ListingsPage() {
   const mode = await currentMode();
   let rows: Awaited<ReturnType<typeof loadListings>> | Error;
   try {
-    rows = await loadListings(pageChain(config.rpcUrl), config.clearing);
+    rows = await loadListings(pageChain(serverRpcUrl()), config.clearing);
   } catch (error) {
     rows = error instanceof Error ? error : new Error(String(error));
   }

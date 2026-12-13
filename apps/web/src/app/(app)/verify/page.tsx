@@ -6,7 +6,7 @@ import { ReplayAll } from '@/components/verify/replay-all';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { pageChain } from '@/lib/chain';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { height, short, when } from '@/lib/format';
 import { loadJobs } from '@/lib/jobs';
 import { loadRoom, modeNote } from '@/lib/rooms';
@@ -19,7 +19,7 @@ export const dynamic = 'force-dynamic';
 export default async function VerifyPage() {
   const config = loadConfig();
   const technical = (await currentMode()) === 'technical';
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   let jobs: Awaited<ReturnType<typeof loadJobs>> | Error;
   try {
     jobs = await loadJobs(chain, config.clearing);

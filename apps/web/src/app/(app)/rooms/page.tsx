@@ -5,7 +5,7 @@ import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { pageChain } from '@/lib/chain';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { height, short, when } from '@/lib/format';
 import { roomNote, term } from '@/lib/copy';
 import { RTMR3_EVENTS, loadRooms, modeNote, type RoomRow } from '@/lib/rooms';
@@ -183,7 +183,7 @@ export default async function RoomsPage() {
   const config = loadConfig();
   const viewMode = await currentMode();
   const technical = viewMode === 'technical';
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   let rooms: Awaited<ReturnType<typeof loadRooms>> | Error;
   try {
     rooms = await loadRooms(chain, config.clearing, config.keypolicy);

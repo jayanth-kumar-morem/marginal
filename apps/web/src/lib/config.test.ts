@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { configFrom, keyModeFor, walletFor, type Manifest } from "./config";
-import { loadConfig, readManifest } from "./config.server";
+import { configFrom, keyModeFor, serverRpc, walletFor, type Manifest } from "./config";
+import { loadConfig, readManifest, serverRpcUrl } from "./config.server";
 
 /** A manifest shaped like the one `up.sh testnet-demo` writes. */
 const manifest: Manifest = {
@@ -145,4 +145,14 @@ test("the manifest is read from disk, and a missing one is not fatal", () => {
   assert.equal(loadConfig().clearing, "clearing.env.near");
   delete process.env.MARGINAL_CLEARING;
   delete process.env.MARGINAL_KEYPOLICY;
+});
+
+test("the server reads through its own keyed endpoints when it has them, and the public ones otherwise", () => {
+  const accounts = { MARGINAL_CLEARING: "clearing.testnet", MARGINAL_KEYPOLICY: "keypolicy.testnet" };
+  assert.equal(serverRpcUrl({ ...accounts, MARGINAL_SERVER_RPC_URL: " https://keyed.example/K ", MARGINAL_RPC_URL: "https://public.example" }), "https://keyed.example/K");
+  assert.equal(serverRpcUrl({ ...accounts, MARGINAL_SERVER_RPC_URL: " ", MARGINAL_RPC_URL: "https://public.example" }), "https://public.example");
+  assert.equal(serverRpcUrl({ ...accounts, MARGINAL_RPC_URL: "https://public.example" }), "https://public.example");
+  assert.equal(serverRpc({ MARGINAL_SERVER_RPC_URL: "https://keyed.example/K" }, { rpcUrl: "https://public.example" } as never), "https://keyed.example/K");
+  // The keyed list never becomes the config a page hands to the browser.
+  assert.equal(loadConfig({ ...accounts, MARGINAL_SERVER_RPC_URL: "https://keyed.example/K", MARGINAL_RPC_URL: "https://public.example" }).rpcUrl, "https://public.example");
 });

@@ -16,7 +16,7 @@ import { SellWizard, type ActionResult, type SellFees } from '@/components/sell/
 import { Button } from '@/components/ui/button';
 import { chainClient } from '@/lib/chain';
 import { term } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { loadListing } from '@/lib/listings';
 import type { Listing } from '@/lib/records';
 import { loadRooms } from '@/lib/rooms';
@@ -49,7 +49,7 @@ async function readListingAction(id: number): Promise<ActionResult<Listing | nul
   'use server';
   const config = loadConfig();
   try {
-    const row = await loadListing(chainClient(config.rpcUrl), config.clearing, id);
+    const row = await loadListing(chainClient(serverRpcUrl()), config.clearing, id);
     return { ok: row === null ? null : row.listing };
   } catch (error: unknown) {
     return { error: error instanceof Error ? error.message : String(error) };
@@ -61,7 +61,7 @@ async function findListingAction(seller: string): Promise<ActionResult<Listing |
   'use server';
   const config = loadConfig();
   try {
-    return { ok: await newestListing(chainClient(config.rpcUrl), config.clearing, seller) };
+    return { ok: await newestListing(chainClient(serverRpcUrl()), config.clearing, seller) };
   } catch (error: unknown) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
@@ -81,7 +81,7 @@ async function sealTargetAction(): Promise<ActionResult<SealTarget>> {
   try {
     return {
       ok: await roomSealTarget(
-        chainClient(config.rpcUrl),
+        chainClient(serverRpcUrl()),
         config.clearing,
         config.keypolicy,
         Math.floor(Date.now() / 1000),
@@ -109,7 +109,7 @@ async function quoteAction(input: PayoutQuoteInput): Promise<ActionResult<string
 
 export default async function SellPage() {
   const config = loadConfig();
-  const chain = chainClient(config.rpcUrl);
+  const chain = chainClient(serverRpcUrl());
 
   const schedule = await chain
     .view<{ fee_schedule?: { listing?: string; publish?: string } }>(config.clearing, 'config')

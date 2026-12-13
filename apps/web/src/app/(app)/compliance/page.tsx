@@ -25,7 +25,7 @@ import {
   restrictedJobs,
   type AuditStep,
 } from '@/lib/compliance';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { term } from '@/lib/copy';
 import { loadJobs } from '@/lib/jobs';
 import { loadListings } from '@/lib/listings';
@@ -46,7 +46,7 @@ const step: AuditStep = (prevHead, entry) =>
 export default async function CompliancePage() {
   const config = loadConfig();
   const mode = await currentMode();
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   // `allSettled`, so one view that refuses does not blank the other two sections: a page that
   // cannot reach the chain should still say which part of it is missing.
   const [listings, jobs, audit] = await Promise.allSettled([

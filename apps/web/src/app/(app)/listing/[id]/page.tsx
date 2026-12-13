@@ -9,7 +9,7 @@ import { LoadError } from '@/components/load-error';
 import { BorderBeam } from '@/components/ui/border-beam';
 import { pageChain } from '@/lib/chain';
 import { listingNote, listingSubtitle, listingTitle, money, term, who } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { short } from '@/lib/format';
 import { loadListing, loadPins, priceLine, statusNote } from '@/lib/listings';
 import { currentMode } from '@/lib/view-mode.server';
@@ -24,7 +24,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
 
   const config = loadConfig();
   const mode = await currentMode();
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   let loaded: Awaited<ReturnType<typeof loadListing>>;
   try {
     loaded = await loadListing(chain, config.clearing, listingId);

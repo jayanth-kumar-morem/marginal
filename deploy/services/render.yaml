@@ -94,6 +94,13 @@ services:
       # Canonical URL for links, the sitemap and social cards.
       - key: MARGINAL_SITE_URL
         value: https://marginal.7blocklabs.com
+      # The endpoints the server reads the chain through, with their API keys (E20.13): the free
+      # public RPCs above answer 429 to Render's shared outbound IP. A comma-separated list, tried
+      # round-robin, an endpoint that fails skipped for 30 s; a key that travels in a header follows
+      # its URL after `|` (`https://near-testnet.gateway.tatum.io|x-api-key: <key>`). Secret: set it in
+      # the dashboard. The browser and the CSP keep MARGINAL_RPC_URL; this never reaches them.
+      - key: MARGINAL_SERVER_RPC_URL
+        sync: false
 
   - type: web
     name: marginal-gateway

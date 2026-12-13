@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 
-import { configFrom, type Manifest, type WebConfig } from "./config";
+import { configFrom, serverRpc, type Manifest, type WebConfig } from "./config";
 
 /** Reads the manifest at `path`, or returns undefined if there is none to read. */
 export function readManifest(path: string | undefined): Manifest | undefined {
@@ -23,4 +23,9 @@ export function readManifest(path: string | undefined): Manifest | undefined {
 /** The configuration for this process. */
 export function loadConfig(env: Record<string, string | undefined> = process.env): WebConfig {
   return configFrom(env, readManifest(env.MARGINAL_MANIFEST));
+}
+
+/** {@link serverRpc} for this process. */
+export function serverRpcUrl(env: Record<string, string | undefined> = process.env): string {
+  return serverRpc(env, loadConfig(env));
 }

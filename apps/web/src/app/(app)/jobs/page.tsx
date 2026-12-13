@@ -5,7 +5,7 @@ import { JobsTable } from '@/components/jobs/jobs-table';
 import { LoadError } from '@/components/load-error';
 import { pageChain } from '@/lib/chain';
 import { term } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { loadJobs } from '@/lib/jobs';
 import { currentMode } from '@/lib/view-mode.server';
 
@@ -17,7 +17,7 @@ export default async function JobsPage() {
   const mode = await currentMode();
   let rows: Awaited<ReturnType<typeof loadJobs>> | Error;
   try {
-    rows = await loadJobs(pageChain(config.rpcUrl), config.clearing);
+    rows = await loadJobs(pageChain(serverRpcUrl()), config.clearing);
   } catch (error) {
     rows = error instanceof Error ? error : new Error(String(error));
   }

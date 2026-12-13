@@ -2,16 +2,22 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  COOLDOWN_MS,
+  PAGE_VIEW_STALE_MS,
   PAGE_VIEW_TTL_MS,
+  RPC_TIMEOUT_MS,
+  askOrder,
   base64,
   blockHeight,
   cached,
   chainClient,
+  endpointOf,
   endpoints,
   errorCode,
   type Fetch,
   pageChain,
   settled,
+  sharedState,
 } from "./chain";
 
 /** An RPC that records what it was asked and answers with `reply`. */
@@ -135,26 +141,69 @@ test("an RPC setting names one endpoint or several", () => {
   assert.throws(() => chainClient(""), /no RPC endpoint is configured/);
 });
 
-test("a view moves on from an endpoint that does not answer, and spreads its calls", async () => {
-  const rpcs = manyRpcs({
-    "https://limited.example": { status: 429 },
-    "https://down.example": { down: true },
-    "https://good.example": { reply: bytes({ ok: 1 }) },
-  });
-  const chain = chainClient("https://limited.example,https://down.example,https://good.example", rpcs.fetch);
+test("calls are spread round the endpoints, not piled on the first", async () => {
+  const urls = ["https://spread-a.example", "https://spread-b.example", "https://spread-c.example"];
+  const rpcs = manyRpcs(Object.fromEntries(urls.map((url) => [url, { reply: bytes(1) }])));
+  const chain = chainClient(urls.join(","), rpcs.fetch);
+  for (let call = 0; call < 4; call += 1) await chain.view("c", "config");
+  assert.deepEqual(rpcs.asked, [...urls, urls[0]]);
+});
 
-  // The first call starts at the first endpoint and is passed along until one answers.
+test("a view moves on from an endpoint that fails, which then waits its turn at the back", async () => {
+  const limited = "https://cool-limited.example";
+  const down = "https://cool-down.example";
+  const good = "https://cool-good.example";
+  const rpcs = manyRpcs({ [limited]: { status: 429 }, [down]: { down: true }, [good]: { reply: bytes({ ok: 1 }) } });
+  const chain = chainClient([limited, down, good].join(","), rpcs.fetch);
+
+  // The first call is passed along until one answers.
   assert.deepEqual(await chain.view("c", "config"), { ok: 1 });
-  assert.deepEqual(rpcs.asked, ["https://limited.example", "https://down.example", "https://good.example"]);
-  // The second starts at the second: the load is spread, not piled on whichever is listed first.
-  rpcs.asked.length = 0;
-  await chain.view("c", "config");
-  assert.deepEqual(rpcs.asked, ["https://down.example", "https://good.example"]);
-  // The third starts at the third, and the fourth is back at the first.
+  assert.deepEqual(rpcs.asked, [limited, down, good]);
+  // For the next while, the two that failed are asked only after the one that answers.
   rpcs.asked.length = 0;
   await chain.view("c", "config");
   await chain.view("c", "config");
-  assert.deepEqual(rpcs.asked, ["https://good.example", "https://limited.example", "https://down.example", "https://good.example"]);
+  assert.deepEqual(rpcs.asked, [good, good]);
+  assert.deepEqual(askOrder([limited, down, good], 0, Date.now()), [good, limited, down]);
+  // Once the cooldown has passed they are back in their turn.
+  assert.deepEqual(askOrder([limited, down, good], 0, Date.now() + COOLDOWN_MS + 1), [limited, down, good]);
+});
+
+test("an endpoint that answers again is back in its turn at once", async () => {
+  const flaky = "https://flaky.example";
+  const steady = "https://steady.example";
+  const replies: Record<string, { reply?: unknown; status?: number }> = { [flaky]: { status: 503 }, [steady]: { reply: bytes(1) } };
+  const rpcs = manyRpcs(replies);
+  const chain = chainClient(`${flaky},${steady}`, rpcs.fetch);
+  await chain.view("c", "config");
+  assert.deepEqual(askOrder([flaky, steady], 0, Date.now()), [steady, flaky]);
+  // Every endpoint cooling is still every endpoint asked: the flaky one recovers and answers.
+  replies[flaky] = { reply: bytes(2) };
+  replies[steady] = { status: 429 };
+  assert.equal(await chain.view("c", "config"), 2);
+  assert.deepEqual(askOrder([flaky, steady], 0, Date.now()), [flaky, steady]);
+});
+
+test("a keyed endpoint carries its key in its URL or in a header", async () => {
+  assert.deepEqual(endpointOf("https://lb.example/near-testnet/KEY"), { url: "https://lb.example/near-testnet/KEY", headers: {} });
+  assert.deepEqual(endpointOf(" https://gw.example | x-api-key: t-1 | Authorization: Bearer b "), {
+    url: "https://gw.example",
+    headers: { "x-api-key": "t-1", Authorization: "Bearer b" },
+  });
+  assert.throws(() => endpointOf("https://gw.example|x-api-key"), /is not a header/);
+
+  // The header goes with the request, with a timeout, and the list's other entries are plain URLs.
+  const sent: { url: string; headers: Record<string, string>; signal: unknown }[] = [];
+  const fetch = ((url: string, init: { headers: Record<string, string>; signal: unknown }) => {
+    sent.push({ url, headers: init.headers, signal: init.signal });
+    return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(bytes(7)) } as Response);
+  }) as unknown as Fetch;
+  assert.equal(await chainClient("https://gw-keyed.example|x-api-key: t-1", fetch).view("c", "config"), 7);
+  assert.equal(sent[0]?.url, "https://gw-keyed.example");
+  assert.equal(sent[0]?.headers["x-api-key"], "t-1");
+  assert.equal(sent[0]?.headers["content-type"], "application/json");
+  assert.ok(sent[0]?.signal instanceof AbortSignal);
+  assert.ok(RPC_TIMEOUT_MS >= 1_000);
 });
 
 test("when no endpoint answers, the last one's reason is what is thrown", async () => {
@@ -219,10 +268,12 @@ test("a kept view is asked once within its lifetime and again after it", async (
   assert.equal(await chain.view("c", "get_listing", { listing_id: "2" }), 2);
   assert.equal(await chain.view("c", "config"), 3);
   assert.equal(await chain.view("c", "config"), 3);
-  // Once the lifetime has passed the chain is asked again.
+  // Once the lifetime has passed the chain is asked again (the old answer is served meanwhile).
   clock += 1;
-  assert.equal(await chain.view("c", "get_listing", { listing_id: "1" }), 4);
+  assert.equal(await chain.view("c", "get_listing", { listing_id: "1" }), 1);
   assert.equal(calls.length, 4);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await chain.view("c", "get_listing", { listing_id: "1" }), 4);
 });
 
 test("readers who ask while a call is in flight share it, and a failed call is not kept", async () => {
@@ -336,4 +387,56 @@ test("a read-back waits for the chain to catch up with the write", async () => {
   );
   assert.deepEqual(failed, { error: "E_DECODE" });
   assert.equal(asked, 1, "an error is returned without retrying");
+});
+
+test("past its lifetime a kept answer is served at once while a fresh one is fetched", async () => {
+  const { port, calls } = countingPort();
+  let clock = 0;
+  const chain = cached(port, 10, new Map(), () => clock);
+  assert.equal(await chain.view("c", "config"), 1);
+  clock = 11;
+  // Stale but recent: the old answer now, the chain asked behind it.
+  assert.equal(await chain.view("c", "config"), 1);
+  assert.equal(calls.length, 2);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await chain.view("c", "config"), 2, "the next reader gets the fresh answer");
+  assert.equal(calls.length, 2);
+  assert.ok(PAGE_VIEW_STALE_MS > PAGE_VIEW_TTL_MS);
+});
+
+test("when the chain cannot be reached, the last answer is served however old it is", async () => {
+  const { port, calls, refuse } = countingPort();
+  let clock = 0;
+  const chain = cached(port, 10, new Map(), () => clock, 100);
+  assert.equal(await chain.view("c", "config"), 1);
+  // Too old to serve without asking, and the chain refuses: the last answer, not an error.
+  clock = 1_000;
+  refuse.next = true;
+  assert.equal(await chain.view("c", "config"), 1);
+  // A refused refresh keeps its age, so the next reader asks again, and gets the new answer.
+  assert.equal(await chain.view("c", "config"), 3);
+  assert.equal(calls.length, 3);
+});
+
+test("a recent answer is kept when its background refresh fails", async () => {
+  const { port, refuse } = countingPort();
+  let clock = 0;
+  const chain = cached(port, 10, new Map(), () => clock);
+  assert.equal(await chain.view("c", "config"), 1);
+  clock = 11;
+  refuse.next = true;
+  assert.equal(await chain.view("c", "config"), 1);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await chain.view("c", "config"), 1, "still the last answer, and asked again behind it");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await chain.view("c", "config"), 3);
+});
+
+test("every bundle of the server shares one cache: the first to ask makes it, the rest reuse it", () => {
+  const holder = {};
+  const first = sharedState(holder);
+  assert.equal(sharedState(holder), first);
+  assert.notEqual(sharedState({}), first);
+  // The one this process uses is on globalThis.
+  assert.equal(sharedState(globalThis as never), sharedState(globalThis as never));
 });

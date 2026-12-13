@@ -10,7 +10,7 @@ import { JobStateBadge } from '@/components/listings/status-badge';
 import { LoadError } from '@/components/load-error';
 import { blockHeight, pageChain } from '@/lib/chain';
 import { listingTitle, term, who } from '@/lib/copy';
-import { loadConfig } from '@/lib/config.server';
+import { loadConfig, serverRpcUrl } from '@/lib/config.server';
 import { account } from '@/lib/format';
 import { jobActions, loadJob, stagesDone } from '@/lib/jobs';
 import { loadListing } from '@/lib/listings';
@@ -26,7 +26,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
 
   const config = loadConfig();
   const mode = await currentMode();
-  const chain = pageChain(config.rpcUrl);
+  const chain = pageChain(serverRpcUrl());
   let loaded: Awaited<ReturnType<typeof loadJob>>;
   try {
     loaded = await loadJob(chain, config.clearing, jobId);
@@ -40,7 +40,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
   if (loaded === null) notFound();
 
   const { job, settlement } = loaded;
-  const now = await blockHeight(config.rpcUrl).catch(() => job.requested_height);
+  const now = await blockHeight(serverRpcUrl()).catch(() => job.requested_height);
   // The listing carries the commitment a delivery is checked against (§3.19).
   const listing = (await loadListing(chain, config.clearing, job.listing_id).catch(() => null))?.listing ?? null;
   const actions = jobActions(job, now);
