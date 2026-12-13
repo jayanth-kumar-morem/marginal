@@ -54,8 +54,9 @@ services:
     dockerfilePath: ./deploy/services/Dockerfile
     dockerContext: .
     # From apps/web itself: Next compiles next.config.ts into a module with no filename, so the
-    # relative imports inside it resolve against the working directory, not the file.
-    dockerCommand: sh -c "cd apps/web && exec node node_modules/next/dist/bin/next start"
+    # relative imports inside it resolve against the working directory, not the file. `node -e`, as
+    # for the services, because Render keeps a `sh -c "…"` argument's quotes.
+    dockerCommand: node -e "process.chdir('apps/web'); const next = process.cwd() + '/node_modules/next/dist/bin/next'; process.argv = [process.argv[0], next, 'start']; require(next)"
     healthCheckPath: /
     domains:
       - marginal.7blocklabs.com
