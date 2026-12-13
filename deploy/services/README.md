@@ -35,7 +35,7 @@ The image builds `core.wasm` itself (a Rust stage), so it does not depend on a `
 in the working tree, and it carries the web app as a fourth entry point:
 
 ```sh
-node apps/web/node_modules/next/dist/bin/next start apps/web    # listens on PORT
+cd apps/web && node node_modules/next/dist/bin/next start    # listens on PORT; run it from apps/web
 ```
 
 [`render.yaml`](render.yaml) is the same four processes as a Render Blueprint, on the free plan.

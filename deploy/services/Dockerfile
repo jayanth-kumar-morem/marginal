@@ -59,6 +59,6 @@ COPY --from=build /app/apps ./apps
 USER node
 
 # Which process runs is the caller's choice. A service: `node -e "import(...).then(m => m.main())"`
-# (docker-compose.yaml). The web app: `node apps/web/node_modules/next/dist/bin/next start apps/web`,
-# which listens on PORT (render.yaml).
+# (docker-compose.yaml). The web app: `sh -c "cd apps/web && exec node node_modules/next/dist/bin/next start"`,
+# which listens on PORT (render.yaml); it has to start in apps/web, where next.config.ts's imports resolve.
 CMD ["node", "-e", "console.error('set the command: see docker-compose.yaml'); process.exit(1)"]

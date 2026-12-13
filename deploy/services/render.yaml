@@ -53,7 +53,9 @@ services:
     region: oregon
     dockerfilePath: ./deploy/services/Dockerfile
     dockerContext: .
-    dockerCommand: node apps/web/node_modules/next/dist/bin/next start apps/web
+    # From apps/web itself: Next compiles next.config.ts into a module with no filename, so the
+    # relative imports inside it resolve against the working directory, not the file.
+    dockerCommand: sh -c "cd apps/web && exec node node_modules/next/dist/bin/next start"
     healthCheckPath: /
     domains:
       - marginal.7blocklabs.com
