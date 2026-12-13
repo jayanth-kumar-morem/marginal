@@ -3,13 +3,12 @@ import type { MetadataRoute } from 'next';
 /** The installable-app manifest. The colours are the brand tokens `globals.css` defines. */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Marginal — a confidential exchange for information goods',
+    name: 'Marginal: pay only for what you didn’t already know',
     short_name: 'Marginal',
-    description:
-      'Prices information goods by their measured marginal value, inside attested rooms, on NEAR.',
-    start_url: '/listings',
+    description: 'A private marketplace for research, tips and data, priced by what’s new to you.',
+    start_url: '/',
     display: 'standalone',
-    background_color: '#00224D',
+    background_color: '#070a14',
     theme_color: '#FF204E',
   };
 }

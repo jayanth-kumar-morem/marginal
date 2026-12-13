@@ -510,3 +510,23 @@ test("a send whose outcome carries no hash still resolves, as the wallet path do
     "",
   );
 });
+
+test("a wallet call is a near-api-js action that wallet-selector 10's wallets accept", async () => {
+  const { functionCallAction } = await import("./devsigner");
+  const { najActionToInternal } = await import("@near-wallet-selector/core");
+  const request = { contract: "clearing.testnet", method: "create_listing", args: { a: 1 }, deposit: "5", gas: "7" };
+  const internal = najActionToInternal(functionCallAction(request)) as unknown as {
+    type: string;
+    params: { methodName: string; args: unknown; gas: string; deposit: string };
+  };
+  assert.equal(internal.type, "FunctionCall");
+  assert.equal(internal.params.methodName, "create_listing");
+  assert.deepEqual(internal.params.args, { a: 1 });
+  assert.equal(internal.params.gas, "7");
+  assert.equal(internal.params.deposit, "5");
+  const defaults = najActionToInternal(functionCallAction({ contract: "c", method: "m", args: {} })) as unknown as {
+    params: { gas: string; deposit: string };
+  };
+  assert.equal(defaults.params.gas, "100000000000000");
+  assert.equal(defaults.params.deposit, "0");
+});

@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { ShowDetails } from '@/components/show-details';
+import { useViewMode } from '@/components/view-mode';
 import {
   EXPORT_FILES,
   exportFiles,
@@ -73,6 +75,7 @@ export function AuditExportCard() {
   const [busy, setBusy] = useState<'export' | 'verify' | null>(null);
   const [report, setReport] = useState<Reverification | null>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const technical = useViewMode().mode === 'technical';
 
   const build = useCallback(() => {
     setBusy('export');
@@ -82,17 +85,24 @@ export function AuditExportCard() {
         if (body.export === undefined) throw new Error(body.error ?? 'the export was refused');
         setData(body.export);
         save(await buildZip(body.export), exportName(body.export.manifest));
-        toast.success('Audit export downloaded', {
-          description: `${body.export.manifest.entries} audit entries, ${body.export.manifest.settlements} settlements, ${body.export.manifest.certificates} certificate hashes. Load it back in below to re-verify it.`,
-        });
+        const { entries, settlements, certificates } = body.export.manifest;
+        if (technical) {
+          toast.success('Audit export downloaded', {
+            description: `${entries} audit entries, ${settlements} settlements, ${certificates} certificate hashes. Load it back in below to re-verify it.`,
+          });
+        } else {
+          toast.success('Log downloaded', {
+            description: `${entries} log entries, ${settlements} payment records, ${certificates} deletion-receipt fingerprints. Load it back in below to check it.`,
+          });
+        }
       })
       .catch((error: unknown) => {
-        toast.error('The export could not be built', {
+        toast.error(technical ? 'The export could not be built' : 'The download could not be built', {
           description: error instanceof Error ? error.message : String(error),
         });
       })
       .finally(() => setBusy(null));
-  }, []);
+  }, [technical]);
 
   const verify = useCallback((file: File) => {
     setBusy('verify');
@@ -109,32 +119,42 @@ export function AuditExportCard() {
         setReport(body.report);
       })
       .catch((error: unknown) => {
-        toast.error('That export did not re-verify', {
+        toast.error(technical ? 'That export did not re-verify' : 'That download didn’t check out', {
           description: error instanceof Error ? error.message : String(error),
         });
       })
       .finally(() => setBusy(null));
-  }, []);
+  }, [technical]);
 
   return (
     <div className="space-y-4">
       <Separator />
       <div>
-        <h3 className="font-display text-sm font-semibold tracking-tight">Audit export</h3>
-        <p className="pt-1 text-sm text-muted-foreground">
-          A zip holding the audit entries, the settlement records, the listings&rsquo; public
-          metadata and the certificate hashes, with a{' '}
-          <span className="font-mono text-xs">manifest.json</span> naming the chain, the clearing
-          account, the published head and the head recomputed from the entries. Every byte of it
-          came from a contract view, so anyone can check it against the chain &mdash; including this
-          page.
-        </p>
+        <h3 className="font-display text-sm font-semibold tracking-tight">
+          {technical ? 'Audit export' : 'Download the log'}
+        </h3>
+        {technical ? (
+          <p className="pt-1 text-sm text-muted-foreground">
+            A zip holding the audit entries, the settlement records, the listings&rsquo; public
+            metadata and the certificate hashes, with a{' '}
+            <span className="font-mono text-xs">manifest.json</span> naming the chain, the clearing
+            account, the published head and the head recomputed from the entries. Every byte of it
+            came from a contract view, so anyone can check it against the chain &mdash; including this
+            page.
+          </p>
+        ) : (
+          <p className="pt-1 text-sm text-muted-foreground">
+            A zip file of the log, the payment records, the reports&rsquo; public details and the
+            deletion-receipt fingerprints. Everything in it comes from the public record, so anyone
+            can check it against that record &mdash; including this page, if you load it back in.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={build} disabled={busy !== null} className="rounded-md">
           <IconDownload className="mr-1 size-4" />
-          {busy === 'export' ? 'Building…' : 'Build and download'}
+          {busy === 'export' ? 'Building…' : technical ? 'Build and download' : 'Download'}
         </Button>
         <Button
           variant="outline"
@@ -143,7 +163,7 @@ export function AuditExportCard() {
           onClick={() => picker.current?.click()}
         >
           <IconUpload className="mr-1 size-4" />
-          {busy === 'verify' ? 'Re-verifying…' : 'Re-verify an export'}
+          {busy === 'verify' ? (technical ? 'Re-verifying…' : 'Checking…') : technical ? 'Re-verify an export' : 'Check a download'}
         </Button>
         <input
           ref={picker}
@@ -156,7 +176,7 @@ export function AuditExportCard() {
             if (file !== undefined) verify(file);
           }}
         />
-        {data === null ? null : (
+        {data === null || !technical ? null : (
           <span className="font-mono text-xs text-muted-foreground">
             last export: head {short(data.manifest.head, 8)} at sequence {data.manifest.head_seq}
           </span>
@@ -175,49 +195,79 @@ export function AuditExportCard() {
             ) : (
               <IconAlertTriangle className="size-4 text-amber-600" />
             )}
-            {report.holds
-              ? 'This export re-verifies against the chain.'
-              : 'This export does not match the chain.'}
+            {technical
+              ? report.holds
+                ? 'This export re-verifies against the chain.'
+                : 'This export does not match the chain.'
+              : report.holds
+                ? 'This download matches the public record.'
+                : 'This download doesn’t match the public record.'}
           </p>
-          <dl className="grid gap-x-6 gap-y-1 font-mono text-xs sm:grid-cols-2">
-            <Pair label="taken" value={report.manifest.exported_at} />
-            <Pair label="clearing" value={report.manifest.clearing} />
-            <Pair label="entries" value={String(report.manifest.entries)} />
-            <Pair label="export head" value={short(report.manifest.head, 8)} />
-            <Pair label="recomputed now" value={short(report.recomputed, 8)} />
-            <Pair
-              label="chain head"
-              value={`${short(report.chainHead.head, 8)} at ${report.chainHead.seq}`}
-            />
-          </dl>
+          <ShowDetails>
+            <dl className="grid gap-x-6 gap-y-1 font-mono text-xs sm:grid-cols-2">
+              <Pair label="taken" value={report.manifest.exported_at} />
+              <Pair label="clearing" value={report.manifest.clearing} />
+              <Pair label="entries" value={String(report.manifest.entries)} />
+              <Pair label="export head" value={short(report.manifest.head, 8)} />
+              <Pair label="recomputed now" value={short(report.recomputed, 8)} />
+              <Pair
+                label="chain head"
+                value={`${short(report.chainHead.head, 8)} at ${report.chainHead.seq}`}
+              />
+            </dl>
+          </ShowDetails>
           {report.advanced ? (
             <p className="text-xs text-muted-foreground">
-              The chain has reached sequence {report.chainHead.seq} since this export was taken at{' '}
-              {report.manifest.head_seq}. Expected on a live deployment: the entries this export
-              covers are checked, and the later ones are simply not in it.
+              {technical ? (
+                <>
+                  The chain has reached sequence {report.chainHead.seq} since this export was taken at{' '}
+                  {report.manifest.head_seq}. Expected on a live deployment: the entries this export
+                  covers are checked, and the later ones are simply not in it.
+                </>
+              ) : (
+                'The log has grown since this download was made. That’s expected: the entries it has are checked, and newer ones simply aren’t in it.'
+              )}
             </p>
           ) : null}
           {report.mismatches.length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Every entry in the export is still exactly what the chain says, and folding them gives
-              the head the export recorded. What that settles is the audit chain: each entry commits
-              to its event&rsquo;s payload, so an entry that still matches is an event that was not
-              edited. Recomputing a settlement&rsquo;s own figures from the room&rsquo;s components
-              is a different check, and <span className="font-mono">/verify</span> is where it runs.
-            </p>
+            technical ? (
+              <p className="text-xs text-muted-foreground">
+                Every entry in the export is still exactly what the chain says, and folding them gives
+                the head the export recorded. What that settles is the audit chain: each entry commits
+                to its event&rsquo;s payload, so an entry that still matches is an event that was not
+                edited. Recomputing a settlement&rsquo;s own figures from the room&rsquo;s components
+                is a different check, and <span className="font-mono">/verify</span> is where it runs.
+              </p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Every entry in the download still matches the public record, so none of the recorded
+                events has been edited. Checking a result&rsquo;s own price math is a separate check,
+                on the Check the math page.
+              </p>
+            )
           ) : (
-            <ul className="space-y-1 text-xs">
-              {report.mismatches.slice(0, 20).map((mismatch) => (
-                <li key={`${mismatch.seq}-${mismatch.problem}`} className="font-mono">
-                  seq {mismatch.seq}: {mismatch.problem}
-                </li>
-              ))}
-              {report.mismatches.length > 20 ? (
-                <li className="text-muted-foreground">
-                  &hellip; and {report.mismatches.length - 20} more.
-                </li>
-              ) : null}
-            </ul>
+            <>
+              {technical ? null : (
+                <p className="text-xs">
+                  {report.mismatches.length.toLocaleString('en-US')} of its entries don&rsquo;t match the
+                  public record, or are missing from one side.
+                </p>
+              )}
+              <ShowDetails summary="Show which entries">
+                <ul className="space-y-1 text-xs">
+                  {report.mismatches.slice(0, 20).map((mismatch) => (
+                    <li key={`${mismatch.seq}-${mismatch.problem}`} className="font-mono">
+                      seq {mismatch.seq}: {mismatch.problem}
+                    </li>
+                  ))}
+                  {report.mismatches.length > 20 ? (
+                    <li className="text-muted-foreground">
+                      &hellip; and {report.mismatches.length - 20} more.
+                    </li>
+                  ) : null}
+                </ul>
+              </ShowDetails>
+            </>
           )}
         </div>
       )}

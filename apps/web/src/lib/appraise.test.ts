@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { call, CoreError } from "@marginal/core-wasm";
 
@@ -17,8 +18,13 @@ import {
   parseTokens,
   quoteFor,
   quotes,
+  CONTEXT_TOO_SHORT,
+  contextClaims,
+  deliveryKeyPair,
+  MIN_CONTEXT_CLAIMS,
   randomKeyHex,
   requestProblems,
+  sealContext,
   schemaFor,
   type ApiBody,
   type CoreCall,
@@ -162,7 +168,7 @@ test("asking for no judge drops the judge terms from the debit", () => {
   assert.equal(quote.privacy, "Open");
 });
 
-test("the request a buyer signs is blind, refunds to escrow and carries no context yet", () => {
+test("the request a buyer signs is blind, refunds to escrow and carries the sealed context key", () => {
   const request = buildRequest({
     listing: listing({ id: 4, version: 2 }),
     budget: "400000000",
@@ -170,6 +176,7 @@ test("the request a buyer signs is blind, refunds to escrow and carries no conte
     nJudges: 1,
     deliveryPk: "aa".repeat(32),
     contextAuthPk: "bb".repeat(32),
+    sealedContextKey: "cc".repeat(80),
   });
   assert.deepEqual(request, {
     listing_id: 4,
@@ -182,7 +189,7 @@ test("the request a buyer signs is blind, refunds to escrow and carries no conte
     delivery_pk: "aa".repeat(32),
     compliance_pk: null,
     context_auth_pk: "bb".repeat(32),
-    sealed_context_key: "",
+    sealed_context_key: "cc".repeat(80),
     refund_to: "Balance",
     nullifier: null,
     nullifier_sig: null,
@@ -217,8 +224,10 @@ test("every refusal the contract would make is shown before anything is signed",
     quote,
     remainingMbits: 32_000,
     balance: "600000000",
+    contextClaims: MIN_CONTEXT_CLAIMS,
   };
   assert.deepEqual(requestProblems(clear), []);
+  assert.deepEqual(requestProblems({ ...clear, contextClaims: MIN_CONTEXT_CLAIMS - 1 }), [CONTEXT_TOO_SHORT]);
   assert.match(requestProblems({ ...clear, connected: false })[0] ?? "", /Connect a wallet/);
   assert.match(requestProblems({ ...clear, ask: null })[0] ?? "", /E_RULE_DISABLED/);
   assert.match(requestProblems({ ...clear, budget: null })[0] ?? "", /six decimals/);
@@ -281,6 +290,7 @@ test("the route encodes the request as the base64 the contract takes", async () 
     nJudges: 2,
     deliveryPk: "aa".repeat(32),
     contextAuthPk: "bb".repeat(32),
+    sealedContextKey: "cc".repeat(80),
   });
   const response = await handle(core, post({ op: "encode", request }));
   assert.equal(response.status, 200);
@@ -302,6 +312,7 @@ test("the route answers a refusal with the core's own code", async () => {
     nJudges: 0,
     deliveryPk: "aa".repeat(32),
     contextAuthPk: "bb".repeat(32),
+    sealedContextKey: "cc".repeat(80),
   });
   const invalid = await handle(core, post({ op: "encode", request }));
   assert.equal(invalid.status, 400);
@@ -339,4 +350,39 @@ test("the route handler is the core's call and nothing else", async () => {
   const response = await POST(post({ op: "quote", input: quoteInput({ n_judges: 0 }) }));
   const payload = (await response.json()) as { ok: { open: Quote } };
   assert.equal(payload.ok.open.debit_mbits, 9_786);
+});
+
+test("the context minimum is the room's own, counted the way the room counts", () => {
+  const source = readFileSync(
+    new URL("../../../../room/src/appraisers/knowledge/index.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, new RegExp(`export const MIN_CONTEXT_CLAIMS = ${MIN_CONTEXT_CLAIMS};`));
+  assert.equal(contextClaims("# Notes\nRates on the lane fell sharply last quarter.\nToo short.\n- Capacity will rise again by March."), 2);
+  assert.match(CONTEXT_TOO_SHORT, new RegExp(`fewer than ${MIN_CONTEXT_CLAIMS} claims`));
+});
+
+test("the sealed context opens with the room's key, and only with it, into the bundle the room parses", async () => {
+  const room = await import("../../../../room/src/crypto/sodium");
+  const keys = room.boxKeys();
+  const roomPk = Buffer.from(keys.publicKey).toString("hex");
+  const input = { notes: "What I know.", need: "What I need.", restricted: ["Acme"] };
+  const sealed = await sealContext(input, roomPk);
+
+  const dekC = room.unseal(Buffer.from(sealed.sealedContextKey, "hex"), keys);
+  const bundle = Buffer.from(sealed.bundle, "hex");
+  const json = Buffer.from(room.aeadOpen(dekC, bundle.subarray(0, 24), bundle.subarray(24), new Uint8Array(0))).toString("utf8");
+  assert.deepEqual(JSON.parse(json), { context: input.notes, need: input.need, restricted: ["Acme"] });
+
+  // Another room cannot open the key, and every call draws a fresh DEK_c.
+  assert.throws(() => room.unseal(Buffer.from(sealed.sealedContextKey, "hex"), room.boxKeys()));
+  assert.notEqual((await sealContext(input, roomPk)).bundle, sealed.bundle);
+});
+
+test("a delivery key pair is an X25519 pair whose public half is the room's view of the secret", async () => {
+  const room = await import("../../../../room/src/crypto/sodium");
+  const pair = await deliveryKeyPair();
+  assert.equal(pair.secretKey.length, 32);
+  assert.equal(pair.publicKey, Buffer.from(room.boxPublicKey(pair.secretKey)).toString("hex"));
+  assert.notEqual((await deliveryKeyPair()).publicKey, pair.publicKey);
 });

@@ -1,18 +1,20 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { IconArrowRight, IconEyeOff, IconFingerprint, IconLock, IconUser } from '@tabler/icons-react';
 
 import { LeakageMeter } from '@/components/listings/leakage-meter';
-import { Row, Rows } from '@/components/listings/detail-rows';
+import { ListingDetails } from '@/components/listings/listing-details';
 import { StatusBadge } from '@/components/listings/status-badge';
 import { LoadError } from '@/components/load-error';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { BorderBeam } from '@/components/ui/border-beam';
 import { pageChain } from '@/lib/chain';
+import { listingNote, listingSubtitle, listingTitle, money, term, who } from '@/lib/copy';
 import { loadConfig } from '@/lib/config.server';
-import { loadListing, loadPins, pinNote, priceLine, statusNote, teaser } from '@/lib/listings';
-import { account, height, percent, short, tokens } from '@/lib/format';
+import { short } from '@/lib/format';
+import { loadListing, loadPins, priceLine, statusNote } from '@/lib/listings';
+import { currentMode } from '@/lib/view-mode.server';
 
-export const metadata = { title: 'Listing' };
+export const metadata = { title: 'Report' };
 export const dynamic = 'force-dynamic';
 
 export default async function ListingPage({ params }: { params: Promise<{ id: string }> }) {
@@ -21,6 +23,7 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   if (!Number.isInteger(listingId) || listingId < 1) notFound();
 
   const config = loadConfig();
+  const mode = await currentMode();
   const chain = pageChain(config.rpcUrl);
   let loaded: Awaited<ReturnType<typeof loadListing>>;
   try {
@@ -37,142 +40,93 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
   const { listing, leakage } = loaded;
   const pins = await loadPins(chain, config.keypolicy, listing).catch(() => null);
   const price = priceLine(listing);
-  const status = statusNote(listing.status);
-  const pinned = pinNote(pins);
+  const appraisable = statusNote(listing.status).appraisable;
+  const technical = mode === 'technical';
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <main className="mx-auto w-full max-w-5xl space-y-8 px-6 py-8 lg:py-10">
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-2xl font-semibold tracking-tight">
-              Listing {listing.id}
-            </h2>
-            <span className="font-mono text-sm text-muted-foreground">v{listing.version}</span>
+          <div className="flex flex-wrap items-center gap-2">
             <StatusBadge status={listing.status} />
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {technical ? `v${listing.version} · ${listing.key_mode}` : listingSubtitle(mode, listing)}
+            </span>
           </div>
-          <p className="pt-1 text-sm text-muted-foreground">{teaser(listing)}</p>
-          <p className="pt-1 text-sm">{status.note}</p>
+          <h2 className="pt-3 font-serif text-5xl leading-[1.02] md:text-6xl">{listingTitle(mode, listing)}</h2>
+          <p className="pt-3 text-base leading-7 text-muted-foreground">{listingNote(mode, listing.status)}</p>
+          <p className="flex items-center gap-2 pt-4 text-sm text-muted-foreground">
+            <IconUser className="size-4" /> {term(mode, 'seller')}: <span className="font-mono text-xs text-foreground">{who(mode, listing.seller)}</span>
+          </p>
         </div>
-        <Button asChild disabled={!status.appraisable}>
-          <Link href={status.appraisable ? `/appraise/${listing.id}` : '/listings'}>
-            {status.appraisable ? 'Appraise this' : 'Not appraisable'}
+
+        <div data-tour="price" className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-brand-primary/10 via-card to-card p-6">
+          <p className="text-sm text-muted-foreground">{term(mode, 'ask')}</p>
+          <p className="font-display text-5xl font-semibold tracking-tight tabular-nums">
+            {price.ask === null ? price.rule : money(mode, price.ask)}
+          </p>
+          <p className="pt-2 text-xs leading-5 text-muted-foreground">
+            {technical
+              ? 'R1 posted price: a Deal clears when the appraised value meets the ask.'
+              : 'You pay this only if the report turns out to be new to you. If it isn’t, your money comes back, less a small fee for the check.'}
+          </p>
+          <Link
+            href={appraisable ? `/appraise/${listing.id}` : '/listings'}
+            aria-disabled={!appraisable}
+            className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 py-3 text-sm font-medium text-white transition hover:bg-brand-primary/90 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+          >
+            {appraisable ? term(mode, 'appraise') : 'Not open for checks'} <IconArrowRight className="size-4" />
           </Link>
-        </Button>
+          <BorderBeam size={90} duration={8} colorFrom="#FF204E" colorTo="#5D0E41" />
+        </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Price</CardTitle>
-            <CardDescription>
-              What the buyer pays if their own appraisal clears the rule. The price is the
-              contract&rsquo;s, recomputed from the room&rsquo;s signed numbers (AC-1).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Rows>
-              <Row label="rule">{price.rule === 'Posted' ? 'R1 · posted price' : price.rule}</Row>
-              <Row label="ask">{price.ask === null ? '—' : tokens(price.ask)}</Row>
-              <Row label="token">{account(listing.token)}</Row>
-              <Row label="judgement floor" note="A judge can only discount from here (AC-41).">
-                {percent(listing.l_floor_bps)}
-              </Row>
-              <Row label="external judges">
-                {listing.external_judges_allowed ? 'allowed by the seller' : 'not allowed'}
-              </Row>
-              <Row label="copies">
-                {listing.copies} of {listing.max_copies} sold
-              </Row>
-            </Rows>
-          </CardContent>
-        </Card>
+      {technical ? (
+        <ListingDetails listing={listing} leakage={leakage} pins={pins} />
+      ) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-2xl border bg-card p-5">
+              <IconLock className="size-5 text-brand-primary" />
+              <p className="pt-3 font-medium">Locked from everyone</p>
+              <p className="pt-1 text-sm leading-6 text-muted-foreground">
+                The report is sealed. Not the buyer, not Marginal: only the private room can open it, for one comparison.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <IconEyeOff className="size-5 text-brand-primary" />
+              <p className="pt-3 font-medium">Your notes stay yours</p>
+              <p className="pt-1 text-sm leading-6 text-muted-foreground">
+                What you already know is locked in your browser too. The seller never sees it.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <IconFingerprint className="size-5 text-brand-primary" />
+              <p className="pt-3 font-medium">A fingerprint you can check</p>
+              <p className="pt-1 font-mono text-xs break-all text-muted-foreground">{short(listing.good_commitment, 14)}</p>
+              <p className="pt-1 text-sm leading-6 text-muted-foreground">If you buy, the delivered report must match it.</p>
+            </div>
+          </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Leakage budget</CardTitle>
-            <CardDescription>
-              Every appraisal reveals something, so every appraisal debits bits and pays the seller
-              π per bit. When the budget is gone the contract refuses new appraisals (D4).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {leakage === null ? (
-              <p className="text-sm text-muted-foreground">No leakage account.</p>
-            ) : (
+          {leakage === null ? null : (
+            <div data-tour="allowance" className="flex flex-wrap items-center justify-between gap-6 rounded-2xl border bg-card p-6">
               <LeakageMeter leakage={leakage} />
-            )}
-          </CardContent>
-        </Card>
+              <p className="max-w-md text-sm leading-6 text-muted-foreground">
+                Every check gives the buyer a tiny hint about the report. The seller caps the total in advance, and when it runs out, no more checks are possible.
+              </p>
+            </div>
+          )}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">The good</CardTitle>
-            <CardDescription>
-              Public metadata only. The good itself is sealed to a key no one holds outside an
-              attested room.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Rows>
-              <Row label="seller">{account(listing.seller)}</Row>
-              <Row label="appraiser">{listing.appraiser}</Row>
-              <Row label="asset class">{listing.asset_class}</Row>
-              <Row label="category">{listing.category}</Row>
-              <Row label="value class">{listing.value_class}</Row>
-              <Row label="commitment" note="SHA-256(salt ‖ canonical good).">
-                {short(listing.good_commitment, 10)}
-              </Row>
-              <Row label="ciphertext">{short(listing.ciphertext.sha256, 10)}</Row>
-              <Row label="schema">{short(listing.schema_hash, 10)}</Row>
-              <Row label="disclosure">{listing.disclosure_policy}</Row>
-            </Rows>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Keys and pins</CardTitle>
-            <CardDescription>
-              Which code may open this good. A seller&rsquo;s pins hold until the seller opts in to a
-              new build (SC-20).
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Rows>
-              <Row label="key mode">
-                {listing.key_mode}
-                {listing.key_mode === 'Ckd' ? ' · MPC chain key derivation' : ''}
-              </Row>
-              <Row label="key path">{short(listing.key_path_hash, 10)}</Row>
-              <Row label="listing key">{listing.pk_l === null ? 'not provisioned yet' : short(listing.pk_l, 10)}</Row>
-              <Row
-                label="pins"
-                note={
-                  pinned.follows
-                    ? 'Follows governance: any measurement set governance approves may open it.'
-                    : 'Only these measurements may open it.'
-                }
-              >
-                {pinned.follows
-                  ? 'FollowGovernance'
-                  : pinned.hashes.map((hash) => <div key={hash}>{short(hash, 10)}</div>)}
-              </Row>
-              <Row label="windows" mono={false}>
-                <span className="font-mono text-xs">
-                  challenge {height(listing.challenge_window_blocks)} blocks · delivery{' '}
-                  {height(listing.delivery_deadline_blocks)} blocks
-                </span>
-              </Row>
-              <Row label="published">
-                {listing.publish_height === null
-                  ? 'not published yet'
-                  : `block ${height(listing.publish_height)}`}
-              </Row>
-            </Rows>
-          </CardContent>
-        </Card>
-      </div>
+          <details className="group rounded-2xl border bg-card/50 p-5">
+            <summary className="cursor-pointer list-none text-sm font-medium text-muted-foreground group-open:text-foreground">
+              Show the details <span className="text-xs">(for the technically curious)</span>
+            </summary>
+            <div className="pt-5">
+              <ListingDetails listing={listing} leakage={leakage} pins={pins} />
+            </div>
+          </details>
+        </>
+      )}
     </main>
   );
 }

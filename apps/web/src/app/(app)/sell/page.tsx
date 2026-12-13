@@ -10,9 +10,12 @@
  * reads and the 1Click proxy run on the server and are reached by a same-origin POST. The seller's
  * wallet still signs every state change in the browser, and the plaintext never leaves it.
  */
+import { IconCoin, IconLock, IconShieldLock } from '@tabler/icons-react';
+
 import { SellWizard, type ActionResult, type SellFees } from '@/components/sell/sell-wizard';
 import { Button } from '@/components/ui/button';
 import { chainClient } from '@/lib/chain';
+import { term } from '@/lib/copy';
 import { loadConfig } from '@/lib/config.server';
 import { loadListing } from '@/lib/listings';
 import type { Listing } from '@/lib/records';
@@ -27,6 +30,7 @@ import {
   type PayoutQuoteInput,
   type SealTarget,
 } from '@/lib/sell';
+import { currentMode } from '@/lib/view-mode.server';
 import Link from 'next/link';
 
 export const metadata = { title: 'Sell' };
@@ -126,21 +130,73 @@ export default async function SellPage() {
     ),
   ];
 
+  const mode = await currentMode();
+  const technical = mode === 'technical';
+
   return (
     <main className="mx-auto w-full max-w-4xl space-y-6 px-6 py-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-2xl font-semibold tracking-tight">Sell</h2>
-          <p className="pt-1 text-sm text-muted-foreground">
-            A good is priced by what it adds to the buyer who appraises it, so a seller publishes a
-            commitment and a sealed object rather than the thing itself. This wizard does that in
-            the browser, and shows every argument before it is signed.
-          </p>
+      {technical ? (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-semibold tracking-tight">Sell</h2>
+            <p className="pt-1 text-sm text-muted-foreground">
+              A good is priced by what it adds to the buyer who appraises it, so a seller publishes a
+              commitment and a sealed object rather than the thing itself. This wizard does that in
+              the browser, and shows every argument before it is signed.
+            </p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href="/listings">See the market</Link>
+          </Button>
         </div>
-        <Button asChild variant="outline">
-          <Link href="/listings">See the market</Link>
-        </Button>
-      </div>
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="max-w-2xl">
+              <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+                {term(mode, 'sell')}
+              </p>
+              <h2 className="pt-3 text-3xl font-semibold tracking-tight md:text-4xl">
+                Sell what you know, <span className="font-serif font-normal italic">without giving it away.</span>
+              </h2>
+              <p className="pt-3 text-base leading-7 text-muted-foreground">
+                Your report is locked in your browser before it leaves your computer. Buyers can check
+                what it&rsquo;s worth to them without ever reading it, and they pay your asking price
+                only if it&rsquo;s new to them.
+              </p>
+            </div>
+            <Button asChild variant="outline">
+              <Link href="/listings">See {term(mode, 'listings').toLowerCase()}</Link>
+            </Button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="rounded-2xl border bg-card p-5">
+              <IconLock className="size-5 text-brand-primary" />
+              <p className="pt-3 font-medium">Locked on your computer</p>
+              <p className="pt-1 text-sm leading-6 text-muted-foreground">
+                Only a locked copy and a fingerprint of your report are ever uploaded. Marginal never
+                sees the text.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <IconShieldLock className="size-5 text-brand-primary" />
+              <p className="pt-3 font-medium">Opened only in a private room</p>
+              <p className="pt-1 text-sm leading-6 text-muted-foreground">
+                A private, isolated compute environment opens it for one comparison at a time, then
+                deletes it.
+              </p>
+            </div>
+            <div className="rounded-2xl border bg-card p-5">
+              <IconCoin className="size-5 text-brand-primary" />
+              <p className="pt-3 font-medium">Paid when it&rsquo;s new</p>
+              <p className="pt-1 text-sm leading-6 text-muted-foreground">
+                A buyer pays your asking price only if your report adds something they didn&rsquo;t
+                know.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       <SellWizard
         clearing={config.clearing}

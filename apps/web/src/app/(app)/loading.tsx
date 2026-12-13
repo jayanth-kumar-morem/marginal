@@ -1,0 +1,17 @@
+import { Skeleton } from '@/components/ui/skeleton';
+
+/** What every app page shows while its chain reads are in flight. */
+export default function Loading() {
+  return (
+    <main aria-busy="true" aria-label="Loading" className="mx-auto w-full max-w-6xl space-y-6 px-6 py-8">
+      <Skeleton className="h-10 w-72" />
+      <Skeleton className="h-4 w-[28rem] max-w-full" />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <Skeleton key={index} className="h-36 rounded-2xl" />
+        ))}
+      </div>
+      <Skeleton className="h-72 rounded-2xl" />
+    </main>
+  );
+}

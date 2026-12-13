@@ -55,19 +55,3 @@ export function simulatedSummary(flags: number): string | null {
       : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1] as string}`;
   return `This record was produced with a ${list}.`;
 }
-
-/**
- * The banner the shell shows on every page. A demo profile always carries one, because something in
- * it is simulated even before a settlement exists; a production profile carries none.
- */
-export function profileBanner(config: {
-  profile: string;
-  network: string;
-  simulatedProfile: boolean;
-}): string | null {
-  if (!config.simulatedProfile) return null;
-  return (
-    `This is the ${config.profile} profile on ${config.network}. Simulated elements are flagged ` +
-    `on-chain and shown on the record they produced; amounts are a test token.`
-  );
-}

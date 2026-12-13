@@ -118,3 +118,16 @@ export function buckets(job: Job): readonly { label: string; amount: string }[] 
     { label: "refund", amount: job.buckets.refund },
   ];
 }
+
+/** The four stages a check goes through, in the order a visitor reads them. */
+export const STAGES = ["requested", "compared", "settled", "receipt"] as const;
+
+/**
+ * How far a job has got, as a count of `STAGES` done. A job in flight has been requested; a
+ * settlement means the room compared and the contract settled; a recorded certificate is the
+ * deletion receipt. A job that ended without a settlement (a revocation) stops at the request.
+ */
+export function stagesDone(state: string, settlement: Settlement | null): number {
+  if (settlement !== null) return settlement.cert_hashes.length > 0 ? 4 : 3;
+  return state === "Computing" ? 2 : 1;
+}

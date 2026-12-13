@@ -13,38 +13,45 @@ import { readFileSync } from "node:fs";
 
 import type { NextConfig } from "next";
 
-/**
- * Where the browser may talk: its own origin, and the chain RPC this deployment uses. Pages read
- * the chain from the client as well as the server, so the CSP has to name the same endpoint
- * `src/lib/config.ts` resolves — which means reading the deploy manifest here too, since that is
- * where a sandbox's ephemeral port lives.
- */
-function rpcUrl(): string {
-  if (process.env.MARGINAL_RPC_URL !== undefined) return process.env.MARGINAL_RPC_URL;
-  const manifest = process.env.MARGINAL_MANIFEST;
-  if (manifest !== undefined) {
-    try {
-      const parsed = JSON.parse(readFileSync(manifest, "utf8")) as { rpc?: string[] };
-      if (typeof parsed.rpc?.[0] === "string") return parsed.rpc[0];
-    } catch {
-      // A manifest that cannot be read is not a reason to refuse to start: the default below is a
-      // testnet endpoint, and a deployment that wants another sets MARGINAL_RPC_URL.
-    }
+import { endpoints } from "./src/lib/chain";
+import { walletSources } from "./src/lib/wallets";
+
+/** The deploy manifest's fields this file needs, or nothing if there is none to read. */
+function manifest(): { rpc?: string[]; network?: string } {
+  const path = process.env.MARGINAL_MANIFEST;
+  if (path === undefined) return {};
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as { rpc?: string[]; network?: string };
+  } catch {
+    // A manifest that cannot be read is not a reason to refuse to start: the defaults below are
+    // testnet's, and a deployment that wants others sets MARGINAL_RPC_URL and MARGINAL_NETWORK.
+    return {};
   }
-  return "https://test.rpc.fastnear.com";
 }
 
-const rpc = rpcUrl();
-const wallets = "https://testnet.mynearwallet.com https://wallet.meteorwallet.app";
+/**
+ * Where the browser may talk: its own origin, the chain RPC this deployment uses, and the wallets
+ * `src/lib/wallets.ts` offers on its network. Pages read the chain from the client as well as the
+ * server, so the CSP has to name the same endpoint `src/lib/config.ts` resolves — which means
+ * reading the deploy manifest here too, since that is where a sandbox's ephemeral port lives.
+ */
+const read = manifest();
+// `MARGINAL_RPC_URL` may list several endpoints separated by commas (`lib/chain.ts`); a CSP
+// separates sources with spaces, so each one is named on its own.
+const rpc = endpoints(process.env.MARGINAL_RPC_URL ?? read.rpc?.[0] ?? "https://test.rpc.fastnear.com").join(" ");
+const network = process.env.MARGINAL_NETWORK ?? read.network ?? "testnet";
+const wallets = walletSources(network);
 
 const csp = [
   "default-src 'self'",
-  // Next's runtime needs inline styles and, in dev, eval for fast refresh.
-  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+  // Next's runtime needs inline styles and, in dev, eval for fast refresh. 'wasm-unsafe-eval' lets
+  // the browser compile WebAssembly (the Sell flow canonicalises and embeds a report in wasm) and
+  // nothing else: JavaScript eval stays blocked in production.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob:",
-  `connect-src 'self' ${rpc} ${wallets}`,
+  `img-src 'self' data: blob: ${wallets.img.join(" ")}`.trim(),
+  `connect-src 'self' ${rpc} ${wallets.connect.join(" ")}`.trim(),
   "worker-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'self'",

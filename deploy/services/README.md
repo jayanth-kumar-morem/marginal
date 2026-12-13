@@ -43,6 +43,13 @@ Read its header before relying on it: a free instance has **no persistent disk**
 loses every stored object when it stops, and it is stopped after 15 idle minutes. The room is not
 in it and cannot be: it needs a TDX machine.
 
+**The web app's access gate (E20.3).** `/` is a public landing page; every other path needs a pass
+cookie, issued at `/access` for a code. On Render, set `MARGINAL_ACCESS_CODES` in the dashboard
+(`label:code,…`, one label per outlet or person so each can be revoked alone); the blueprint
+generates `MARGINAL_ACCESS_SECRET` once. Until both exist the app answers every path but `/` with
+the access page saying it is closed: the gate fails closed, never open. Changing the secret signs
+everyone out; deleting a code's label revokes the passes it issued.
+
 ## What is not here
 
 - **No MinIO.** E11.1 named it; the gateway stores objects itself, content-addressed, with

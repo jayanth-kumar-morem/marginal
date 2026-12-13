@@ -16,10 +16,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { account, bits, tokens } from '@/lib/format';
+import { bits, tokens } from '@/lib/format';
 import { exactlyOneBit, type RestrictedJob } from '@/lib/compliance';
+import { listingTitle, money, term, who } from '@/lib/copy';
 import { teaser } from '@/lib/listings';
 import type { ListingRow } from '@/lib/listings';
+import type { ViewMode } from '@/lib/view-mode';
 
 /**
  * Section 1 of `/compliance` (D8, DRC-8): what was stopped, and what it cost.
@@ -33,34 +35,44 @@ import type { ListingRow } from '@/lib/listings';
 export function HoldsPanel({
   held,
   restricted,
+  mode,
 }: {
   held: readonly ListingRow[];
   restricted: readonly RestrictedJob[];
+  mode: ViewMode;
 }) {
+  const technical = mode === 'technical';
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Holds before appraisal</CardTitle>
+          <CardTitle className="text-base">{technical ? 'Holds before appraisal' : 'On hold before any check'}</CardTitle>
           <CardDescription>
-            A listing in <span className="font-mono text-xs">Held</span> refuses every appraisal
-            request on chain, so no room ever read it. The hold is set by the screening result the
-            seller&rsquo;s room reported, and only governance can clear it.
+            {technical ? (
+              <>
+                A listing in <span className="font-mono text-xs">Held</span> refuses every appraisal
+                request on chain, so no room ever read it. The hold is set by the screening result the
+                seller&rsquo;s room reported, and only governance can clear it.
+              </>
+            ) : (
+              'A report on hold can’t be checked at all, so no private room ever opened it for a buyer. It’s put on hold when its review before publishing flags it (for example, possible inside information), and only the marketplace’s governance can release it.'
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {held.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">
-              Nothing is held on this deployment. The MNPI fixture listing is what puts a listing
-              here, and it is published by the demo corpus rather than by hand.
+              {technical
+                ? 'Nothing is held on this deployment. The MNPI fixture listing is what puts a listing here, and it is published by the demo corpus rather than by hand.'
+                : 'Nothing is on hold right now.'}
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-14">#</TableHead>
-                  <TableHead>Good</TableHead>
-                  <TableHead>Seller</TableHead>
+                  <TableHead>{technical ? 'Good' : term(mode, 'listing')}</TableHead>
+                  <TableHead>{term(mode, 'seller')}</TableHead>
                   <TableHead className="w-24">Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -72,9 +84,9 @@ export function HoldsPanel({
                         {listing.id}
                       </Link>
                     </TableCell>
-                    <TableCell className="text-xs">{teaser(listing)}</TableCell>
+                    <TableCell className="text-xs">{technical ? teaser(listing) : listingTitle(mode, listing)}</TableCell>
                     <TableCell className="font-mono text-xs">
-                      {account(listing.seller)}
+                      {who(mode, listing.seller)}
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={listing.status} />
@@ -89,29 +101,41 @@ export function HoldsPanel({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Restricted outcomes</CardTitle>
+          <CardTitle className="text-base">{technical ? 'Restricted outcomes' : 'Stopped by the buyer’s own list'}</CardTitle>
           <CardDescription>
-            The buyer&rsquo;s restricted list matched inside the room. The verdict reveals that and
-            nothing else, and the contract debits exactly one bit of the listing&rsquo;s leakage
-            budget for it.
+            {technical ? (
+              <>
+                The buyer&rsquo;s restricted list matched inside the room. The verdict reveals that and
+                nothing else, and the contract debits exactly one bit of the listing&rsquo;s leakage
+                budget for it.
+              </>
+            ) : (
+              'A term on the buyer’s blocked list matched inside the private room, before anything was compared. The result reveals only that it matched, and that one tiny hint is charged against the report’s peek allowance.'
+            )}
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           {restricted.length === 0 ? (
             <p className="px-6 pb-6 text-sm text-muted-foreground">
-              No job on this deployment ended restricted. A fund&rsquo;s restricted list is uploaded
-              with the appraisal request, so this fills in once the demo desk appraises a name it
-              holds.
+              {technical ? (
+                <>
+                  No job on this deployment ended restricted. A fund&rsquo;s restricted list is uploaded
+                  with the appraisal request, so this fills in once the demo desk appraises a name it
+                  holds.
+                </>
+              ) : (
+                'No check has been stopped this way yet.'
+              )}
             </p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-14">Job</TableHead>
-                  <TableHead>Buyer</TableHead>
-                  <TableHead className="text-right">Debit</TableHead>
-                  <TableHead className="text-right">Refund</TableHead>
-                  <TableHead className="w-24">State</TableHead>
+                  <TableHead className="w-14">{technical ? 'Job' : term(mode, 'job')}</TableHead>
+                  <TableHead>{term(mode, 'buyer')}</TableHead>
+                  <TableHead className="text-right">{technical ? 'Debit' : 'Revealed'}</TableHead>
+                  <TableHead className="text-right">{term(mode, 'refund')}</TableHead>
+                  <TableHead className="w-24">{technical ? 'State' : term(mode, 'outcome')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -123,7 +147,7 @@ export function HoldsPanel({
                       </Link>
                     </TableCell>
                     <TableCell className="font-mono text-xs">
-                      {job.buyer === null ? '—' : account(job.buyer)}
+                      {job.buyer === null ? '—' : who(mode, job.buyer)}
                     </TableCell>
                     <TableCell
                       className={`text-right font-mono text-xs tabular-nums ${
@@ -137,10 +161,14 @@ export function HoldsPanel({
                           : 'More than one bit: this did not come from a restricted match alone.'
                       }
                     >
-                      {bits(settlement.leakage_debit_mbits)}
+                      {technical
+                        ? bits(settlement.leakage_debit_mbits)
+                        : exactlyOneBit(settlement)
+                          ? 'Only the match'
+                          : 'More than the match'}
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs tabular-nums">
-                      {tokens(settlement.refund)}
+                      {technical ? tokens(settlement.refund) : money(mode, settlement.refund)}
                     </TableCell>
                     <TableCell>
                       <JobStateBadge state={job.state} />

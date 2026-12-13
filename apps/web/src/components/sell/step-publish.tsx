@@ -20,6 +20,8 @@ import { IconCheck } from '@tabler/icons-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Done, Mono, Problem, TextField } from '@/components/sell/fields';
+import { ShowDetails } from '@/components/show-details';
+import { useViewMode } from '@/components/view-mode';
 import { near, short } from '@/lib/format';
 
 export interface PayoutChoice {
@@ -67,14 +69,36 @@ export function StepPublish({
   onPublish: () => void;
 }) {
   const dry = payout.route === 'DryQuote';
+  const technical = useViewMode().mode === 'technical';
+  const record = (
+    <Rows>
+      <Row label="contract">{clearing}</Row>
+      <Row label="method">publish_listing</Row>
+      <Row label="storage deposit">{near(publishFee)}</Row>
+      <Row label="publish" note="Borsh of a core PublishSpec, base64.">
+        {publishBase64 === null ? '—' : <Mono>{short(publishBase64, 18)}</Mono>}
+      </Row>
+    </Rows>
+  );
   return (
     <div className="space-y-5">
-      {roomKey === null ? null : (
+      {roomKey === null ? null : technical ? (
         <p className="rounded-md border border-amber-600/40 bg-amber-600/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
           Signing this publishes a RoomSealed listing bound to room{' '}
           <span className="break-all font-mono">{short(roomKey, 10)}</span>: if that room restarts
           the good has to be sealed again, no other room can ever deliver it, and there is no
           job-commitment proof behind a release. Step 6 has the whole of it.
+        </p>
+      ) : (
+        <p className="rounded-md border border-amber-600/40 bg-amber-600/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
+          Publishing locks this report to one private room: if that room restarts you&rsquo;ll need to
+          lock and publish it again, and no other room can deliver it. Step 6 has the details.
+        </p>
+      )}
+      {technical ? null : (
+        <p className="text-sm leading-6 text-muted-foreground">
+          Last step: choose where your earnings go, then publish. Your report is reviewed first, and
+          opens to buyers once the review passes.
         </p>
       )}
       {/*
@@ -91,7 +115,7 @@ export function StepPublish({
           onClick={() => onPayout({ ...payout, route: 'NearAccount' })}
         >
           {dry ? null : <IconCheck className="mr-1 size-3.5" />}
-          Pay out on NEAR
+          {technical ? 'Pay out on NEAR' : 'Get paid on NEAR'}
         </Button>
         <Button
           size="sm"
@@ -101,7 +125,7 @@ export function StepPublish({
           onClick={() => onPayout({ ...payout, route: 'DryQuote' })}
         >
           {dry ? <IconCheck className="mr-1 size-3.5" /> : null}
-          Pay out to another chain
+          {technical ? 'Pay out to another chain' : 'Get paid on another chain'}
         </Button>
       </div>
 
@@ -109,75 +133,94 @@ export function StepPublish({
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
             <TextField
-              label="chain"
+              label={technical ? 'chain' : 'Chain'}
               value={payout.chain}
               onChange={(value) => onPayout({ ...payout, chain: value })}
             />
             <TextField
-              label="asset"
+              label={technical ? 'asset' : 'Token'}
               value={payout.asset}
               onChange={(value) => onPayout({ ...payout, asset: value })}
             />
             <TextField
-              label="your address"
+              label={technical ? 'your address' : 'Your address'}
               value={payout.address}
               onChange={(value) => onPayout({ ...payout, address: value })}
-              hint="Your own wallet on that chain. It is recorded in the listing's route."
+              hint={
+                technical
+                  ? "Your own wallet on that chain. It is recorded in the listing's route."
+                  : 'Your own wallet on that chain. It’s recorded with your report.'
+              }
             />
           </div>
           <TextField
-            label="destination asset id (1Click)"
+            label={technical ? 'destination asset id (1Click)' : 'Token id for the estimate (1Click)'}
             value={payout.destinationAsset}
             onChange={(value) => onPayout({ ...payout, destinationAsset: value })}
             placeholder="nep141:…"
-            hint="1Click names assets by their Intents id. This app does not guess one: a quote for the wrong token would be a confidently wrong price."
+            hint={
+              technical
+                ? '1Click names assets by their Intents id. This app does not guess one: a quote for the wrong token would be a confidently wrong price.'
+                : 'The exact id the 1Click exchange service uses for that token. We don’t guess it, because an estimate for the wrong token would be confidently wrong.'
+            }
           />
           <div className="flex flex-wrap items-center gap-3">
             <Button size="sm" variant="outline" disabled={quoting} onClick={onQuote}>
-              {quoting ? 'Asking 1Click…' : 'Get a dry quote'}
+              {quoting ? 'Asking 1Click…' : technical ? 'Get a dry quote' : 'Get an estimate'}
             </Button>
             {quote === null ? null : (
               <span className="flex items-center gap-2 text-sm">
                 <Mono>{quote}</Mono>
-                <Badge variant="outline">displayed, never stored</Badge>
+                <Badge variant="outline">{technical ? 'displayed, never stored' : 'estimate only, not saved'}</Badge>
               </span>
             )}
           </div>
           {quoteProblem === null ? null : <Problem>{quoteProblem}</Problem>}
-          <p className="text-xs text-muted-foreground">
-            The address above is the one you gave. Deriving a payout address from the MPC network
-            (the <span className="font-mono">ChainSig</span> route) is the mainnet canary&rsquo;s,
-            not this demo&rsquo;s, so nothing here claims to have derived it.
-          </p>
+          {technical ? (
+            <p className="text-xs text-muted-foreground">
+              The address above is the one you gave. Deriving a payout address from the MPC network
+              (the <span className="font-mono">ChainSig</span> route) is the mainnet canary&rsquo;s,
+              not this demo&rsquo;s, so nothing here claims to have derived it.
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Earnings are paid on NEAR first. Moving them to the address above is a swap you sign with
+              your own wallet; the estimate shows roughly what you&rsquo;d receive.
+            </p>
+          )}
         </div>
       ) : (
         <TextField
-          label="NEAR account"
+          label={technical ? 'NEAR account' : 'Your NEAR account'}
           value={payout.account}
           onChange={(value) => onPayout({ ...payout, account: value })}
-          hint="Proceeds are transferred to this account in the settlement token."
+          hint={
+            technical
+              ? 'Proceeds are transferred to this account in the settlement token.'
+              : 'Where your earnings are sent.'
+          }
         />
       )}
 
-      <Rows>
-        <Row label="contract">{clearing}</Row>
-        <Row label="method">publish_listing</Row>
-        <Row label="storage deposit">{near(publishFee)}</Row>
-        <Row label="publish" note="Borsh of a core PublishSpec, base64.">
-          {publishBase64 === null ? '—' : <Mono>{short(publishBase64, 18)}</Mono>}
-        </Row>
-      </Rows>
+      {technical ? record : null}
 
       <Button size="sm" disabled={!signable || busy} onClick={onPublish}>
-        {busy ? 'Publishing…' : 'Publish the listing'}
+        {busy ? 'Publishing…' : technical ? 'Publish the listing' : 'Publish my report'}
       </Button>
+      {technical ? null : (
+        <p className="text-xs text-muted-foreground">
+          Publishing costs a small storage fee of {near(publishFee)}.
+        </p>
+      )}
       {published ? (
         <Done>
-          Published. Clearing has opened a screening job; the listing goes `Active` when the room
-          reports a pass, and `Held` if it does not.
+          {technical
+            ? 'Published. Clearing has opened a screening job; the listing goes `Active` when the room reports a pass, and `Held` if it does not.'
+            : 'Published. Your report is now being reviewed: it opens to buyers once the review passes, and goes on hold if it doesn’t.'}
         </Done>
       ) : null}
       {problem === null ? null : <Problem>{problem}</Problem>}
+      {technical ? null : <ShowDetails>{record}</ShowDetails>}
     </div>
   );
 }

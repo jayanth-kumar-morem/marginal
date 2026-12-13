@@ -5,7 +5,6 @@ import {
   SIM_ATTESTATION,
   SIM_JUDGE,
   SIM_SETTLEMENT,
-  profileBanner,
   simulatedElements,
   simulatedSummary,
 } from "./simulated";
@@ -45,15 +44,5 @@ test("a settlement's summary reads as a sentence, however many elements it has",
   assert.equal(
     simulatedSummary(7),
     "This record was produced with a simulated attestation, simulated judge and simulated settlement.",
-  );
-});
-
-test("a demo profile always carries a banner and a production one never does", () => {
-  const banner = profileBanner({ profile: "hdp", network: "testnet", simulatedProfile: true });
-  assert.match(banner ?? "", /hdp profile on testnet/);
-  assert.match(banner ?? "", /flagged on-chain/);
-  assert.equal(
-    profileBanner({ profile: "mainnet", network: "mainnet", simulatedProfile: false }),
-    null,
   );
 });

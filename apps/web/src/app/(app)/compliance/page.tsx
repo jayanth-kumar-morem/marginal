@@ -26,8 +26,10 @@ import {
   type AuditStep,
 } from '@/lib/compliance';
 import { loadConfig } from '@/lib/config.server';
+import { term } from '@/lib/copy';
 import { loadJobs } from '@/lib/jobs';
 import { loadListings } from '@/lib/listings';
+import { currentMode } from '@/lib/view-mode.server';
 
 export const metadata = { title: 'Compliance' };
 /**
@@ -43,6 +45,7 @@ const step: AuditStep = (prevHead, entry) =>
 
 export default async function CompliancePage() {
   const config = loadConfig();
+  const mode = await currentMode();
   const chain = pageChain(config.rpcUrl);
   // `allSettled`, so one view that refuses does not blank the other two sections: a page that
   // cannot reach the chain should still say which part of it is missing.
@@ -60,28 +63,46 @@ export default async function CompliancePage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-8">
-      <div>
-        <h2 className="font-display text-2xl font-semibold tracking-tight">Compliance</h2>
-        <p className="max-w-3xl pt-1 text-sm text-muted-foreground">
-          What was held, what was restricted, what the compliance key can open, and the hash-chained
-          audit trail behind all three. Nothing here needs the content of a good: the controls run on
-          commitments, screening reports and settlement records, so a regulator can be shown the
-          controls without Marginal ever having seen what was sold.
-        </p>
-      </div>
+      {mode === 'technical' ? (
+        <div>
+          <h2 className="font-display text-2xl font-semibold tracking-tight">Compliance</h2>
+          <p className="max-w-3xl pt-1 text-sm text-muted-foreground">
+            What was held, what was restricted, what the compliance key can open, and the hash-chained
+            audit trail behind all three. Nothing here needs the content of a good: the controls run on
+            commitments, screening reports and settlement records, so a regulator can be shown the
+            controls without Marginal ever having seen what was sold.
+          </p>
+        </div>
+      ) : (
+        <div className="max-w-3xl">
+          <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
+            {term(mode, 'compliance')}
+          </p>
+          <h2 className="pt-3 text-3xl font-semibold tracking-tight md:text-4xl">
+            What was stopped, <span className="font-serif font-normal italic">and the proof.</span>
+          </h2>
+          <p className="pt-3 text-base leading-7 text-muted-foreground">
+            The safety checks at work: reports put on hold before anyone could check them, checks
+            stopped by a buyer&rsquo;s own blocked list, the sanctions list in use, and a{' '}
+            {term(mode, 'auditTrail').toLowerCase()} of every action. None of it needs to read the
+            reports themselves, so a regulator can review the controls without Marginal ever seeing
+            what was sold.
+          </p>
+        </div>
+      )}
 
       {refused.length === 0 ? null : (
         <LoadError error={refused[0]?.reason} rpcUrl={config.rpcUrl} />
       )}
 
-      <HoldsPanel held={heldListings(listingRows)} restricted={restrictedJobs(jobRows)} />
+      <HoldsPanel held={heldListings(listingRows)} restricted={restrictedJobs(jobRows)} mode={mode} />
 
       <ScreeningLookup endpoint={config.compliance} />
 
       <CopyDecrypt jobs={complianceCopies(jobRows).map((row) => row.job)} />
 
       {audit.status === 'fulfilled' ? (
-        <AuditChain check={audit.value} clearing={config.clearing} chainId={config.chainId} />
+        <AuditChain check={audit.value} clearing={config.clearing} chainId={config.chainId} mode={mode} />
       ) : null}
     </main>
   );

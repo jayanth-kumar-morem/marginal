@@ -24,24 +24,36 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { FunctionCallAction, WalletSelector } from '@near-wallet-selector/core';
+import type {
+  WalletModuleFactory,
+  WalletSelector,
+} from '@near-wallet-selector/core';
 import { setupWalletSelector } from '@near-wallet-selector/core';
+import { setupHotWallet } from '@near-wallet-selector/hot-wallet';
+import { setupIntearWallet } from '@near-wallet-selector/intear-wallet';
+import { setupLedger } from '@near-wallet-selector/ledger';
+import { setupMeteorWallet } from '@near-wallet-selector/meteor-wallet';
 import { setupMyNearWallet } from '@near-wallet-selector/my-near-wallet';
+import { setupNightly } from '@near-wallet-selector/nightly';
+import { setupSender } from '@near-wallet-selector/sender';
 import { setupModal, type WalletSelectorModal } from '@near-wallet-selector/modal-ui';
+import '@near-wallet-selector/modal-ui/styles.css';
 
 import { DevSignerPanel } from '@/components/dev-signer';
 import type { WebConfig } from '@/lib/config';
 import {
-  DEFAULT_GAS,
   type DevIdentity,
   type DevKeyStorage,
   type TxDescriptor,
   clearDevKey,
   devKeyStorage,
   devSignerAllowed,
+  functionCallAction,
   loadDevKey,
   sendWithDevKey,
 } from '@/lib/devsigner';
+import { endpoints } from '@/lib/chain';
+import { walletsFor, type WalletId } from '@/lib/wallets';
 
 /** A call the page wants signed. The SDK's builders return exactly this shape. */
 export type TxRequest = TxDescriptor;
@@ -91,13 +103,27 @@ export function WalletProvider({
   useEffect(() => {
     if (!hasWallet) return;
     let live = true;
+    // Each module is built against its own copy of wallet-selector's types, which differ only in
+    // the wallet kind; the selector accepts any of them.
+    const factories: Record<WalletId, () => WalletModuleFactory> = {
+      'my-near-wallet': () =>
+        setupMyNearWallet({ walletUrl: config.walletUrl ?? undefined }) as WalletModuleFactory,
+      'meteor-wallet': () => setupMeteorWallet() as WalletModuleFactory,
+      'hot-wallet': () => setupHotWallet() as WalletModuleFactory,
+      'intear-wallet': () => setupIntearWallet() as WalletModuleFactory,
+      nightly: () => setupNightly() as WalletModuleFactory,
+      sender: () => setupSender() as WalletModuleFactory,
+      ledger: () => setupLedger() as unknown as WalletModuleFactory,
+    };
     void setupWalletSelector({
       network: config.network === 'mainnet' ? 'mainnet' : 'testnet',
-      modules: [setupMyNearWallet({ walletUrl: config.walletUrl ?? undefined })],
+      // The deployment's own RPCs, not wallet-selector's default: the CSP allows only those.
+      fallbackRpcUrls: [...endpoints(config.rpcUrl)],
+      modules: walletsFor(config.network).map((id) => factories[id]()),
     }).then((made) => {
       if (!live) return;
       setSelector(made);
-      setModal(setupModal(made, { contractId: config.clearing }));
+      setModal(setupModal(made, { contractId: config.clearing, theme: 'dark' }));
       const account = made.store.getState().accounts.find((one) => one.active);
       setAccountId(account?.accountId ?? null);
       made.store.observable.subscribe((state) => {
@@ -107,7 +133,7 @@ export function WalletProvider({
     return () => {
       live = false;
     };
-  }, [hasWallet, config.clearing, config.network, config.walletUrl]);
+  }, [hasWallet, config.clearing, config.network, config.rpcUrl, config.walletUrl]);
 
   const send = useCallback(
     async (request: TxRequest): Promise<string> => {
@@ -117,22 +143,11 @@ export function WalletProvider({
       }
       if (selector === null) throw new Error('no wallet is connected');
       const wallet = await selector.wallet();
-      const action: FunctionCallAction = {
-        type: 'FunctionCall',
-        params: {
-          methodName: request.method,
-          args: request.args,
-          gas: request.gas ?? DEFAULT_GAS,
-          deposit: request.deposit ?? '0',
-        },
-      };
-      // wallet-selector 10.1.4 types `Action` as near-api-js's `Action` *class*, while every
-      // wallet implementation — and the project's own documentation — takes this plain descriptor.
-      // The cast is to that upstream mismatch, not to `any`: the shape above is checked by
-      // `FunctionCallAction`.
+      // A near-api-js `Action`, which is what wallet-selector 10's wallets take (see
+      // `functionCallAction`); the plain `{type, params}` shape fails with "Unsupported NAJ action".
       const outcome = await wallet.signAndSendTransaction({
         receiverId: request.contract,
-        actions: [action as unknown as Parameters<typeof wallet.signAndSendTransaction>[0]['actions'][number]],
+        actions: [functionCallAction(request)],
       });
       return outcome?.transaction_outcome?.id ?? '';
     },

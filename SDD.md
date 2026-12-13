@@ -371,8 +371,13 @@ marginal/
 │   └── replay-py/                  verifier #2, written independently from SPEC + this SDD only [v1 exit]
 ├── apps/web/                       Next.js app: sell, appraise, jobs, verify, rooms, compliance, agents
 │   ├── src/app/(app)/              the pages; src/app/api/ the route handlers that hold the server side
+│   ├── src/app/(landing)/          the public landing page at `/` (E20.2)
+│   ├── src/app/(auth)/access/      the access-code page in front of the app (E20.3)
+│   ├── src/middleware.ts           the access gate: a signed pass cookie, or a redirect to /access
+│   ├── src/components/{landing,auth,home,tour}/  the landing sections, access page, /home and tour dock
 │   ├── src/components/ui/          vendored shadcn/Magic UI/21st.dev components, kept as they ship
-│   └── src/lib/                    every piece of logic worth testing, under the 100% gate
+│   ├── src/lib/                    every piece of logic worth testing, under the 100% gate
+│   └── public/images/              local images only (the CSP allows no remote image)
 ├── sdk/ts/                         @marginal/sdk: sealing, tx builders, job watcher
 ├── cli/                            `marginal` CLI (seller, buyer, gov, debug)
 ├── sim/                            economic simulation, red-team harness (Sybil probing, injection corpora)

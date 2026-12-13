@@ -8,7 +8,7 @@ Built by [7Block Labs](https://7blocklabs.com) · demo: **https://marginal.7bloc
 
 | | |
 | --- | --- |
-| Hosted demo | https://marginal.7blocklabs.com (opens `/listings`) |
+| Hosted demo | https://marginal.7blocklabs.com: a public landing page; the app behind it asks for an access code (given with the submission). Three guided tours start from `/home`, and a Plain / Technical switch sits in the top bar |
 | Demo video | https://x.com/jay_ensures/status/2121727522962538557 |
 | Live contracts (NEAR testnet; attestation flagged **Simulated**) | `clearing.marginal-sim.testnet`, `keypolicy.marginal-sim.testnet`, `musdc.marginal-sim.testnet` · [explorer](https://explorer.testnet.near.org/accounts/clearing.marginal-sim.testnet) |
 | Honest scorecard | [What is real and what is not](#what-is-real-and-what-is-not) |
@@ -179,10 +179,13 @@ recorded an attestation and clearing's registry admitted it against the approved
 The hosted demo is at **https://marginal.7blocklabs.com**. To run it yourself:
 
 ```sh
+MARGINAL_ACCESS=open \
 MARGINAL_MANIFEST=$PWD/deploy/manifest.sandbox.json \
 MARGINAL_GATEWAY_URL=http://127.0.0.1:8081 MARGINAL_COMPLIANCE_URL=http://127.0.0.1:8083 \
   pnpm --filter @marginal/web dev
 ```
+
+`/` is the landing page and needs nothing. Everything else is behind the access gate (E20.3): `MARGINAL_ACCESS=open` turns it off for a local run; otherwise set `MARGINAL_ACCESS_CODES` (`label:code,label:code`, codes of six or more characters) and `MARGINAL_ACCESS_SECRET` (32 or more random characters, e.g. `openssl rand -base64 32`). With codes but no secret, or a secret but no codes, the app stays closed rather than open. Remove a code's label to revoke every pass it issued.
 
 **See:** http://localhost:3100. `/rooms` shows the room that just registered — its measurement, its
 PPID hash, the RTMR3 event order, and `Simulated` where a real quote's TCB status would be. A
@@ -229,7 +232,7 @@ Stated here because an honest scorecard is worth more than a demo that overclaim
 | Key release **in the local demo and the hosted showcase** | **RoomSealed**, the documented fallback (SDD §3.12.7), not MPC CKD — a local node cannot reach the MPC network, and a simulated room's listings are RoomSealed |
 | Chain-Signatures-derived payout address | **Not built.** The seller types the address and the page says so |
 | Judges | **Simulated** unless a NEAR AI key is supplied; flagged on chain either way |
-| Context envelope for an appraisal | **Not built** (`TODO(E12.1)`). Without it the room rejects the input *without decrypting the good*, which is the specified behaviour — and the settlement proves it: zero bits debited |
+| Context envelope for an appraisal | **Real.** `/appraise` seals the buyer's notes, need and restricted list in the browser (`DEK_c` sealed to the room's `box_pk`), uploads the bundle under `jobs/<id>/context`, and keeps the delivery key in the browser. A context under 30 claims is refused on the page, because the room would reject it unread |
 
 The twelve readiness checks of SDD §5.4 are tracked internally with the same discipline: a check is
 **shown** only if it was run against the deployment it names, never because the code for it exists.

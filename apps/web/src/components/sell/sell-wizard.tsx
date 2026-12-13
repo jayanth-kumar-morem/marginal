@@ -41,8 +41,10 @@ import {
   StepperTitle,
   StepperTrigger,
 } from '@/components/ui/stepper';
+import { useViewMode } from '@/components/view-mode';
 import { useWallet } from '@/components/wallet';
 import { errorCode, settled } from '@/lib/chain';
+import { sellStepTitle } from '@/lib/copy';
 import type { KeyMode, Listing } from '@/lib/records';
 import {
   DEFAULT_FORM,
@@ -112,6 +114,8 @@ export function SellWizard({
   askQuote: (input: PayoutQuoteInput) => Promise<ActionResult<string | null>>;
 }) {
   const wallet = useWallet();
+  const { mode } = useViewMode();
+  const technical = mode === 'technical';
   const steps = sellSteps(keyMode);
   const roomSealed = keyMode === 'RoomSealed';
   const [step, setStep] = useState(1);
@@ -441,13 +445,26 @@ export function SellWizard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">List a knowledge good</CardTitle>
+        <CardTitle className="text-base">{technical ? 'List a knowledge good' : 'Put a report up for sale'}</CardTitle>
         <CardDescription>
-          The document is canonicalised, committed to and sealed in this browser. What reaches the
-          chain is a commitment and a ciphertext hash; what reaches the gateway is ciphertext.{' '}
-          {roomSealed
-            ? 'This deployment releases keys under the RoomSealed fallback, so the good is sealed to one attested room and only that room can ever open it (SDD §3.12.7). Step 6 says what that costs.'
-            : 'Only an attested room, holding the key this listing is provisioned with, can open it.'}
+          {technical ? (
+            <>
+              The document is canonicalised, committed to and sealed in this browser. What reaches the
+              chain is a commitment and a ciphertext hash; what reaches the gateway is ciphertext.{' '}
+              {roomSealed
+                ? 'This deployment releases keys under the RoomSealed fallback, so the good is sealed to one attested room and only that room can ever open it (SDD §3.12.7). Step 6 says what that costs.'
+                : 'Only an attested room, holding the key this listing is provisioned with, can open it.'}
+            </>
+          ) : (
+            <>
+              Seven short steps. Your report is fingerprinted and locked here in your browser: only the
+              fingerprint and the locked copy ever leave this computer, and your wallet signs each step
+              that records something.{' '}
+              {roomSealed
+                ? 'Your report is locked to one particular private room, and only that room can ever open it. Step 6 explains what that means for you.'
+                : 'Only a private room holding this report’s key can open it.'}
+            </>
+          )}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-8">
@@ -457,7 +474,7 @@ export function SellWizard({
               <StepperItem key={one.step} step={one.step} className="not-last:flex-1">
                 <StepperTrigger className="gap-2" disabled={!reached(one.step)}>
                   <StepperIndicator>{one.step}</StepperIndicator>
-                  <StepperTitle className="hidden sm:block">{one.title}</StepperTitle>
+                  <StepperTitle className="hidden sm:block">{sellStepTitle(mode, one.title)}</StepperTitle>
                 </StepperTrigger>
                 {one.step < steps.length ? <StepperSeparator /> : null}
               </StepperItem>
@@ -568,13 +585,22 @@ export function SellWizard({
 
         {wallet.available ? null : (
           <p className="rounded-md border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-            No browser wallet knows this network, so the steps that sign —{' '}
+            {technical ? 'No browser wallet knows this network, so the steps that sign —' : 'This browser has no wallet for this network, so the steps that need your signature —'}{' '}
             {steps
               .filter((one) => one.methods.length > 0)
               .map((one) => one.step)
               .join(', ')}{' '}
-            — cannot be sent from this page. Everything else — canonicalisation, the commitment, the
-            core&rsquo;s own validation, the seal and the upload — runs here regardless.
+            {technical ? (
+              <>
+                — cannot be sent from this page. Everything else — canonicalisation, the commitment, the
+                core&rsquo;s own validation, the seal and the upload — runs here regardless.
+              </>
+            ) : (
+              <>
+                — can&rsquo;t be sent from this page. Everything else — preparing your file, its
+                fingerprint, the settings check, the locking and the upload — still runs here.
+              </>
+            )}
           </p>
         )}
       </CardContent>

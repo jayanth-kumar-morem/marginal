@@ -15,6 +15,8 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ShowDetails } from '@/components/show-details';
+import { useViewMode } from '@/components/view-mode';
 import { short, when } from '@/lib/format';
 
 /** `GET /v1/health` on the compliance service. */
@@ -63,6 +65,7 @@ export function ScreeningLookup({ endpoint }: { endpoint: string }) {
     null,
   );
   const [looking, setLooking] = useState(false);
+  const technical = useViewMode().mode === 'technical';
 
   useEffect(() => {
     let live = true;
@@ -90,35 +93,67 @@ export function ScreeningLookup({ endpoint }: { endpoint: string }) {
       <CardHeader>
         <CardTitle className="text-base">The sanctions list in use</CardTitle>
         <CardDescription>
-          The real OFAC SDN list, read by the compliance service and cited by version in every
-          payout decision it signs. A listed address is recorded as blocked and the money stays
-          claimable; nothing is seized, and the decision is in the audit chain below.
+          {technical
+            ? 'The real OFAC SDN list, read by the compliance service and cited by version in every payout decision it signs. A listed address is recorded as blocked and the money stays claimable; nothing is seized, and the decision is in the audit chain below.'
+            : 'The real US sanctions list (OFAC). Every payout is checked against it. A listed address is recorded as blocked and its money stays claimable: nothing is seized, and the decision goes into the public log below.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {health === null ? (
           <p className="text-sm text-muted-foreground">Asking the compliance service&hellip;</p>
         ) : health.reachable ? (
-          <Rows>
-            <Row label="list version" note="SHA-256 of the SDN file the service read.">
-              {short(health.body.list_version ?? '—', 10)}
-            </Row>
-            <Row label="addresses" mono={false}>
-              <span className="font-mono text-xs tabular-nums">
-                {(health.body.list_entries ?? 0).toLocaleString('en-US')}
-              </span>
-              <Badge variant="outline" className="ml-2 font-mono text-[10px] uppercase">
-                {health.body.label ?? 'demo'}
-              </Badge>
-            </Row>
-            <Row label="issuer key" note="Signs nullifier credentials (D4).">
-              {short(health.body.issuer_key ?? '—', 10)}
-            </Row>
-            <Row label="compliance key" note="Signs payout approvals. A different key, because it grants differently.">
-              {short(health.body.compliance_key ?? '—', 10)}
-            </Row>
-          </Rows>
-        ) : (
+          technical ? (
+            <Rows>
+              <Row label="list version" note="SHA-256 of the SDN file the service read.">
+                {short(health.body.list_version ?? '—', 10)}
+              </Row>
+              <Row label="addresses" mono={false}>
+                <span className="font-mono text-xs tabular-nums">
+                  {(health.body.list_entries ?? 0).toLocaleString('en-US')}
+                </span>
+                <Badge variant="outline" className="ml-2 font-mono text-[10px] uppercase">
+                  {health.body.label ?? 'demo'}
+                </Badge>
+              </Row>
+              <Row label="issuer key" note="Signs nullifier credentials (D4).">
+                {short(health.body.issuer_key ?? '—', 10)}
+              </Row>
+              <Row label="compliance key" note="Signs payout approvals. A different key, because it grants differently.">
+                {short(health.body.compliance_key ?? '—', 10)}
+              </Row>
+            </Rows>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm">
+                <span className="font-medium tabular-nums">
+                  {(health.body.list_entries ?? 0).toLocaleString('en-US')}
+                </span>{' '}
+                addresses on the list in use.
+              </p>
+              <ShowDetails hint="the list's fingerprint and the service's keys">
+                <Rows>
+                  <Row label="list version" note="SHA-256 of the SDN file the service read.">
+                    {short(health.body.list_version ?? '—', 10)}
+                  </Row>
+                  <Row label="addresses" mono={false}>
+                    <span className="font-mono text-xs tabular-nums">
+                      {(health.body.list_entries ?? 0).toLocaleString('en-US')}
+                    </span>
+                    <Badge variant="outline" className="ml-2 font-mono text-[10px] uppercase">
+                      {health.body.label ?? 'demo'}
+                    </Badge>
+                  </Row>
+                  <Row label="issuer key" note="Signs nullifier credentials (D4).">
+                    {short(health.body.issuer_key ?? '—', 10)}
+                  </Row>
+                  <Row label="compliance key" note="Signs payout approvals. A different key, because it grants differently.">
+                    {short(health.body.compliance_key ?? '—', 10)}
+                  </Row>
+                </Rows>
+              </ShowDetails>
+            </div>
+          )
+        ) : technical ? (
           <div className="space-y-1 rounded-lg border border-dashed border-border px-4 py-3">
             <p className="text-sm">The compliance service did not answer.</p>
             <p className="font-mono text-xs text-muted-foreground">endpoint: {endpoint}</p>
@@ -129,16 +164,31 @@ export function ScreeningLookup({ endpoint }: { endpoint: string }) {
               chain and are unaffected.
             </p>
           </div>
+        ) : (
+          <div className="space-y-1 rounded-lg border border-dashed border-border px-4 py-3">
+            <p className="text-sm">The compliance service isn&rsquo;t answering right now.</p>
+            <p className="pt-1 text-xs text-muted-foreground">
+              It runs separately on purpose, because it holds the only keys that can approve anything.
+              The holds and stopped checks above come straight from the public record and aren&rsquo;t
+              affected.
+            </p>
+            <ShowDetails>
+              <p className="font-mono text-xs text-muted-foreground">endpoint: {endpoint}</p>
+              <p className="font-mono text-xs text-muted-foreground">error: {health.error}</p>
+            </ShowDetails>
+          </div>
         )}
 
         <div className="space-y-2">
-          <Label htmlFor="screening-subject">Decisions about a subject</Label>
+          <Label htmlFor="screening-subject">
+            {technical ? 'Decisions about a subject' : 'Look up decisions about an account'}
+          </Label>
           <div className="flex gap-2">
             <Input
               id="screening-subject"
               value={subject}
               onChange={(event) => setSubject(event.target.value)}
-              placeholder="desk.testnet"
+              placeholder="desk.near"
               autoComplete="off"
               spellCheck={false}
               className="rounded-md font-mono text-xs"
@@ -150,13 +200,14 @@ export function ScreeningLookup({ endpoint }: { endpoint: string }) {
               className="rounded-md"
             >
               <IconSearch className="mr-1 size-4" />
-              Look up
+              {technical ? 'Look up' : 'Look it up'}
             </Button>
           </div>
           {screenings === null ? null : screenings.reachable ? (
             screenings.body.screenings.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                The service has recorded no decision about {subject}.
+                {technical ? 'The service has recorded no decision about' : 'No decision has been recorded about'}{' '}
+                {subject}.
               </p>
             ) : (
               <ul className="divide-y divide-border/60 text-xs">
@@ -172,12 +223,20 @@ export function ScreeningLookup({ endpoint }: { endpoint: string }) {
                     >
                       {screening.blocked ? 'blocked' : 'cleared'}
                     </Badge>
-                    <span className="font-mono text-muted-foreground">
-                      {short(screening.screeningId, 8)}
-                    </span>
-                    <span className="font-mono text-muted-foreground">
-                      list {short(screening.listVersion, 6)}
-                    </span>
+                    {technical ? (
+                      <>
+                        <span className="font-mono text-muted-foreground">
+                          {short(screening.screeningId, 8)}
+                        </span>
+                        <span className="font-mono text-muted-foreground">
+                          list {short(screening.listVersion, 6)}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {screening.blocked ? 'on the sanctions list' : 'not on the sanctions list'}
+                      </span>
+                    )}
                     <span className="ml-auto font-mono text-muted-foreground">
                       {when(screening.at)}
                     </span>
@@ -186,7 +245,9 @@ export function ScreeningLookup({ endpoint }: { endpoint: string }) {
               </ul>
             )
           ) : (
-            <p className="font-mono text-xs text-muted-foreground">error: {screenings.error}</p>
+            <p className="font-mono text-xs text-muted-foreground">
+              {technical ? 'error' : 'Couldn’t look that up'}: {screenings.error}
+            </p>
           )}
         </div>
       </CardContent>

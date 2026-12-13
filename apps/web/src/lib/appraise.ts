@@ -11,6 +11,8 @@
  * here that needs it takes a {@link CoreCall} instead of importing it, and the one place that does
  * import it is the route handler at `src/app/api/appraise/route.ts`, which calls {@link handle}.
  */
+import { aeadSeal, boxPublicKey, claims, dek, fromHex, sealTo, toHex } from "@marginal/sdk";
+
 import { errorCode } from "./chain";
 import type { ChainPort, Fetch } from "./chain";
 import { TOKEN_DECIMALS } from "./format";
@@ -223,6 +225,8 @@ export interface RequestForm {
   readonly nJudges: number;
   readonly deliveryPk: string;
   readonly contextAuthPk: string;
+  /** `DEK_c` sealed to the room's `box_pk`, hex: from {@link sealContext}. */
+  readonly sealedContextKey: string;
 }
 
 /**
@@ -232,10 +236,9 @@ export interface RequestForm {
  * `Balance` so a refund lands back in escrow where the next appraisal can spend it without another
  * transfer.
  *
- * TODO(E12.1): `sealed_context_key` is empty and `snapshot_id` is null, so this request carries no
- * context envelope yet. The real sealing — `DEK_c` sealed to the room's attested `box_pk`, and the
- * key pair behind `context_auth_pk` — arrives in `sdk/ts/src/crypto.ts`, and the notes and
- * restricted list this page collects go to the room through it.
+ * The context travels as `sealed_context_key` (`DEK_c` sealed to the room's `box_pk`) plus the
+ * bundle it opens, uploaded to the gateway under `contextKey(job id)` once the id is known
+ * ({@link sealContext}). `snapshot_id` stays null: M1 has no context snapshots.
  */
 export function buildRequest(form: RequestForm): AppraisalRequestJson {
   return {
@@ -249,7 +252,7 @@ export function buildRequest(form: RequestForm): AppraisalRequestJson {
     delivery_pk: form.deliveryPk,
     compliance_pk: null,
     context_auth_pk: form.contextAuthPk,
-    sealed_context_key: "",
+    sealed_context_key: form.sealedContextKey,
     refund_to: "Balance",
     nullifier: null,
     nullifier_sig: null,
@@ -266,15 +269,56 @@ export function hexToBase64(hex: string): string {
 }
 
 /**
- * Thirty-two random bytes as hex, from the platform's own CSPRNG.
- *
- * TODO(E12.1): these stand in for a real X25519 key pair until `sdk/ts/src/crypto.ts` lands. A
- * placeholder public key is enough to open a job — the commitment binds whatever is sent — but a
- * delivery sealed to it cannot be opened, so the demo's delivery path needs the SDK's keys.
+ * Thirty-two random bytes as hex, from the platform's own CSPRNG: the request's `context_auth_pk`,
+ * which M1's room does not check (the seed tool sends random bytes too).
  */
 export function randomKeyHex(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * The room refuses a context with fewer statements than this without opening the report
+ * (`MIN_CONTEXT_CLAIMS` in `room/src/appraisers/knowledge/index.ts`; a test pins the two together).
+ */
+export const MIN_CONTEXT_CLAIMS = 30;
+
+/** How many statements the room will count in these notes: the SDK's copy of the room's split. */
+export function contextClaims(notes: string): number {
+  return claims(notes).length;
+}
+
+/** The sealed context: `sealed_context_key` for the request and the bundle the room opens, hex. */
+export interface SealedContext {
+  readonly sealedContextKey: string;
+  readonly bundle: string;
+}
+
+/**
+ * Seals what the buyer typed for the room, exactly as the room opens it
+ * (`room/src/worker/appraisal.ts`'s `decide`): `{context, need, restricted}` as JSON under a fresh
+ * `DEK_c` (`nonce ‖ XChaCha20-Poly1305`, no associated data), and `DEK_c` in a sealed box to the
+ * room's `box_pk`. Only that room can open either; the gateway that stores the bundle cannot.
+ */
+export async function sealContext(
+  input: { readonly notes: string; readonly need: string; readonly restricted: readonly string[] },
+  roomBoxPk: string,
+): Promise<SealedContext> {
+  const dekC = await dek();
+  const json = JSON.stringify({ context: input.notes, need: input.need, restricted: input.restricted });
+  const bundle = await aeadSeal(dekC, new TextEncoder().encode(json), new Uint8Array(0));
+  const sealedContextKey = toHex(await sealTo(fromHex(roomBoxPk), dekC));
+  dekC.fill(0);
+  return { sealedContextKey, bundle: toHex(bundle) };
+}
+
+/**
+ * The buyer's delivery key pair. The public half goes in the request; the secret half stays in
+ * this browser (`putDeliveryKey`), and it is the only key a delivery can be opened with.
+ */
+export async function deliveryKeyPair(): Promise<{ secretKey: Uint8Array; publicKey: string }> {
+  const secretKey = crypto.getRandomValues(new Uint8Array(32));
+  return { secretKey, publicKey: toHex(await boxPublicKey(secretKey)) };
 }
 
 /** Everything that would make `request_appraisal` refuse, checked before anything is signed. */
@@ -289,7 +333,12 @@ export interface RequestCheck {
   readonly remainingMbits: number;
   /** The buyer's escrow balance in base units, or `null` while it has not been read. */
   readonly balance: string | null;
+  /** {@link contextClaims} of the notes typed so far. */
+  readonly contextClaims: number;
 }
+
+/** The refusal for too little context: the room's, not the contract's, but just as final. */
+export const CONTEXT_TOO_SHORT = `The context has fewer than ${MIN_CONTEXT_CLAIMS} claims, so the room would reject it unread (InputRejected).`;
 
 /**
  * Why the contract would refuse this request, in its own codes. The page shows these and keeps the
@@ -318,6 +367,9 @@ export function requestProblems(check: RequestCheck): readonly string[] {
     compare(check.balance, check.quote.total) < 0
   ) {
     problems.push("Your escrow balance is below what this job funds (E_BALANCE_LOW).");
+  }
+  if (check.contextClaims < MIN_CONTEXT_CLAIMS) {
+    problems.push(CONTEXT_TOO_SHORT);
   }
   return problems;
 }

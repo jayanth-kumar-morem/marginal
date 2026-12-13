@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 import sodium from "libsodium-wrappers";
 
@@ -878,3 +879,10 @@ test("the disclosure says what RoomSealed costs, in the words AC-29 allows", () 
   assert.equal(quoteNote(target({ attestationMode: "AttesterQuorum" })).includes("in name only"), true);
 });
 
+
+test("a job's context lives where the room reads it", async () => {
+  const { contextKey } = await import("./sell");
+  assert.equal(contextKey(178), "jobs/178/context");
+  const room = readFileSync(new URL("../../../../room/src/worker/appraisal.ts", import.meta.url), "utf8");
+  assert.match(room, /return `jobs\/\$\{jobId\}\/context`;/);
+});

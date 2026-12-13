@@ -5,6 +5,8 @@ import { IconCheck, IconX } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useViewMode } from '@/components/view-mode';
+import { replayCheckName } from '@/lib/copy';
 
 /** One check `replay-ts` ran, and what it found. */
 export interface ReplayCheck {
@@ -29,6 +31,8 @@ export function ReplayPanel({ jobId }: { jobId: number }) {
   const [report, setReport] = useState<ReplayReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { mode } = useViewMode();
+  const plain = mode === 'plain';
 
   const run = () => {
     setBusy(true);
@@ -47,7 +51,7 @@ export function ReplayPanel({ jobId }: { jobId: number }) {
     <div className="space-y-3">
       <div className="flex items-center gap-3">
         <Button size="sm" variant="outline" onClick={run} disabled={busy}>
-          {busy ? 'Replaying…' : 'Verify this settlement'}
+          {busy ? (plain ? 'Checking…' : 'Replaying…') : plain ? 'Check the math' : 'Verify this settlement'}
         </Button>
         {report !== null && (
           <Badge
@@ -58,7 +62,7 @@ export function ReplayPanel({ jobId }: { jobId: number }) {
                 : 'border-brand-primary/40 bg-brand-primary/10 text-brand-primary'
             }
           >
-            {report.ok ? 'every check passed' : 'a check failed'}
+            {report.ok ? (plain ? 'everything adds up' : 'every check passed') : 'a check failed'}
           </Badge>
         )}
       </div>
@@ -72,8 +76,8 @@ export function ReplayPanel({ jobId }: { jobId: number }) {
               ) : (
                 <IconX className="mt-0.5 size-3.5 shrink-0 text-brand-primary" />
               )}
-              <span className="font-mono">{check.name}</span>
-              <span className="text-muted-foreground">{check.detail}</span>
+              <span className={plain ? '' : 'font-mono'}>{replayCheckName(mode, check.name)}</span>
+              {plain ? null : <span className="text-muted-foreground">{check.detail}</span>}
             </li>
           ))}
         </ul>

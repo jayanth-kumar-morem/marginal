@@ -133,6 +133,11 @@ export function wrappedKeyKey(listingId: number, version: number): string {
   return checkBlobKey(`listings/${listingId}/v${version}/dek`);
 }
 
+/** Where a job's sealed context lives: the key the room reads (`contextKey` in `room/src/worker/appraisal.ts`). */
+export function contextKey(jobId: number): string {
+  return checkBlobKey(`jobs/${jobId}/context`);
+}
+
 /**
  * The `size_class` a listing publishes: the power-of-two bucket the object falls in, so 4 KiB is
  * 12 — the bucket the room's own fixtures use.

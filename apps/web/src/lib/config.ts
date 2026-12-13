@@ -8,6 +8,10 @@
  * be tested; reading the file is `config.server.ts`'s job.
  */
 import type { KeyMode } from "./records";
+import { walletFor } from "./wallets";
+
+// `walletFor` moved to `wallets.ts` with the rest of the wallet list; re-exported for callers.
+export { walletFor };
 
 /** Which contracts and services this deployment has, and where they are. */
 export interface WebConfig {
@@ -49,13 +53,6 @@ export interface Manifest {
       readonly profile?: { readonly profile?: string; readonly gov_profile?: string };
     };
   };
-}
-
-/** Where a browser wallet lives, per network. The sandbox has none. */
-export function walletFor(network: string): string | null {
-  if (network === "mainnet") return "https://app.mynearwallet.com";
-  if (network === "testnet") return "https://testnet.mynearwallet.com";
-  return null;
 }
 
 function text(value: unknown, fallback: string): string {

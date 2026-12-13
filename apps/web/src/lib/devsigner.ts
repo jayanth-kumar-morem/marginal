@@ -362,6 +362,24 @@ export async function acceptDevKey(
 }
 
 /**
+ * The near-api-js `Action` for a call, as wallet-selector 10 expects it: every 10.x wallet module
+ * (Meteor, HOT, Intear, Sender, HERE) passes actions through `najActionToInternal`, which accepts
+ * only near-api-js actions and throws "Unsupported NAJ action" on the plain `{type, params}`
+ * descriptor that older versions took. The dev signer signs the same action, so the two paths
+ * cannot drift apart.
+ */
+export function functionCallAction(request: TxDescriptor) {
+  return actionCreators.functionCall(
+    request.method,
+    // Bytes, not an object: `stringifyJsonOrBytes` would reach for `Buffer` on an object, and a
+    // browser has none. The contracts take JSON, so this is the same bytes a wallet would send.
+    new TextEncoder().encode(JSON.stringify(request.args)),
+    BigInt(request.gas ?? DEFAULT_GAS),
+    BigInt(request.deposit ?? '0'),
+  );
+}
+
+/**
  * Signs one descriptor with the dev key and sends it to the sandbox node, returning the
  * transaction hash — the same thing `useWallet().send` returns on the wallet path.
  *
@@ -376,14 +394,7 @@ export async function sendWithDevKey(
   refuseUnlessSandbox(config);
   const { nonce, blockHash } = await accessKeyOf(config, identity, fetchImpl);
   const signer = KeyPairSigner.fromSecretKey(identity.secretKey);
-  const action = actionCreators.functionCall(
-    request.method,
-    // Bytes, not an object: `stringifyJsonOrBytes` would reach for `Buffer` on an object, and a
-    // browser has none. The contracts take JSON, so this is the same bytes a wallet would send.
-    new TextEncoder().encode(JSON.stringify(request.args)),
-    BigInt(request.gas ?? DEFAULT_GAS),
-    BigInt(request.deposit ?? '0'),
-  );
+  const action = functionCallAction(request);
   const [, signed] = await signer.signTransaction(
     createTransaction(
       identity.accountId,

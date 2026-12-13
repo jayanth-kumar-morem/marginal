@@ -11,12 +11,14 @@ import { height, short, when } from '@/lib/format';
 import { loadJobs } from '@/lib/jobs';
 import { loadRoom, modeNote } from '@/lib/rooms';
 import { simulatedSummary } from '@/lib/simulated';
+import { currentMode } from '@/lib/view-mode.server';
 
-export const metadata = { title: 'Verify' };
+export const metadata = { title: 'Check the math' };
 export const dynamic = 'force-dynamic';
 
 export default async function VerifyPage() {
   const config = loadConfig();
+  const technical = (await currentMode()) === 'technical';
   const chain = pageChain(config.rpcUrl);
   let jobs: Awaited<ReturnType<typeof loadJobs>> | Error;
   try {
@@ -45,31 +47,8 @@ export default async function VerifyPage() {
   const mode = modeNote(room?.attestation?.mode ?? null);
   const flagged = settled.filter((row) => (row.settlement?.simulated_flags ?? 0) !== 0);
 
-  return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-8">
-      <div>
-        <h2 className="font-display text-2xl font-semibold tracking-tight">Verify</h2>
-        <p className="pt-1 text-sm text-muted-foreground">
-          Every settlement, re-checked from public chain data with the same{' '}
-          <span className="font-mono">marginal-core</span> the contract ran. Nothing here is taken
-          from us: the only inputs are four contract views, and anyone can run the same verifier.
-        </p>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Replay explorer</CardTitle>
-          <CardDescription>
-            {settled.length === 0
-              ? 'No settlement to replay yet.'
-              : `${settled.length} settlement${settled.length === 1 ? '' : 's'} on ${config.clearing}. A check marked with a dash is one four views cannot give — the verifier says so rather than counting it as a pass.`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ReplayAll jobIds={settled.map((row) => row.job.id)} />
-        </CardContent>
-      </Card>
-
+  const proof = (
+    <>
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Certificate to quote</CardTitle>
@@ -165,6 +144,63 @@ export default async function VerifyPage() {
           )}
         </CardContent>
       </Card>
+    </>
+  );
+
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-8">
+      <div className="max-w-2xl">
+        <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-brand-primary">
+          {technical ? 'Verify' : 'Check the math'}
+        </p>
+        <h2 className="pt-2 text-3xl font-semibold tracking-tight md:text-4xl">
+          {technical ? (
+            'Replay every settlement'
+          ) : (
+            <>
+              Don&rsquo;t trust us. <span className="font-serif font-normal italic">Check it.</span>
+            </>
+          )}
+        </h2>
+        <p className="pt-2 text-sm leading-6 text-muted-foreground">
+          {technical ? (
+            <>
+              Every settlement, re-checked from public chain data with the same{' '}
+              <span className="font-mono">marginal-core</span> the contract ran. Nothing here is taken
+              from us: the only inputs are four contract views, and anyone can run the same verifier.
+            </>
+          ) : (
+            'Every price, payment and refund is worked out again here from the public record, by the same open-source rules. If anything didn’t add up, it would show as a red cross. Anyone can run this, not just us.'
+          )}
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">{technical ? 'Replay explorer' : 'Re-check every result'}</CardTitle>
+          <CardDescription>
+            {settled.length === 0
+              ? 'No settlement to replay yet.'
+              : !technical
+                ? `${settled.length} finished checks. Press the button to work each one out again from the public record.`
+                : `${settled.length} settlement${settled.length === 1 ? '' : 's'} on ${config.clearing}. A check marked with a dash is one four views cannot give — the verifier says so rather than counting it as a pass.`}
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ReplayAll jobIds={settled.map((row) => row.job.id)} />
+        </CardContent>
+      </Card>
+
+      {technical ? (
+        proof
+      ) : (
+        <details className="group rounded-2xl border bg-card/50 p-5">
+          <summary className="cursor-pointer list-none text-sm font-medium text-muted-foreground group-open:text-foreground">
+            Show the details <span className="text-xs">(how a receipt traces back to the private room)</span>
+          </summary>
+          <div className="space-y-6 pt-5">{proof}</div>
+        </details>
+      )}
     </main>
   );
 }

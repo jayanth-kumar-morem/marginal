@@ -1,4 +1,4 @@
-import { IconCheck, IconX } from '@tabler/icons-react';
+import { IconCheck, IconCpu, IconX } from '@tabler/icons-react';
 
 import { Row, Rows } from '@/components/listings/detail-rows';
 import { LoadError } from '@/components/load-error';
@@ -7,46 +7,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { pageChain } from '@/lib/chain';
 import { loadConfig } from '@/lib/config.server';
 import { height, short, when } from '@/lib/format';
-import { RTMR3_EVENTS, loadRooms, modeNote } from '@/lib/rooms';
+import { roomNote, term } from '@/lib/copy';
+import { RTMR3_EVENTS, loadRooms, modeNote, type RoomRow } from '@/lib/rooms';
+import { currentMode } from '@/lib/view-mode.server';
 
-export const metadata = { title: 'Rooms' };
+export const metadata = { title: 'Private rooms' };
 export const dynamic = 'force-dynamic';
 
-export default async function RoomsPage() {
-  const config = loadConfig();
-  const chain = pageChain(config.rpcUrl);
-  let rooms: Awaited<ReturnType<typeof loadRooms>> | Error;
-  try {
-    rooms = await loadRooms(chain, config.clearing, config.keypolicy);
-  } catch (error) {
-    rooms = error instanceof Error ? error : new Error(String(error));
-  }
-
-  return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-8">
-      <div>
-        <h2 className="font-display text-2xl font-semibold tracking-tight">Rooms</h2>
-        <p className="pt-1 text-sm text-muted-foreground">
-          The attested programs this deployment will release a key to. A room is eligible only while
-          its attestation is current, so this list is what could open a good right now — not what
-          ever could.
-        </p>
-      </div>
-
-      {rooms instanceof Error ? (
-        <LoadError error={rooms} rpcUrl={config.rpcUrl} />
-      ) : rooms.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">No eligible room</CardTitle>
-            <CardDescription>
-              No room is registered and current on {config.keypolicy}. Until one is, no key can be
-              released and no listing can be appraised.
-            </CardDescription>
-          </CardHeader>
-        </Card>
-      ) : (
-        rooms.map((row) => {
+function detailed(rooms: readonly RoomRow[]) {
+  return rooms.map((row) => {
           const mode = modeNote(row.attestation?.mode ?? row.room?.mode ?? null);
           const events = row.attestation === null ? [] : RTMR3_EVENTS;
           return (
@@ -168,7 +137,107 @@ export default async function RoomsPage() {
               </CardContent>
             </Card>
           );
-        })
+        });
+}
+
+/** Plain mode: each room as a status card, with no identity internals. */
+function PlainRooms({ rooms }: { rooms: readonly RoomRow[] }) {
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2">
+      {rooms.map((row, index) => {
+        const ready = row.denyReasons.length === 0;
+        return (
+          <li key={row.key} className="relative overflow-hidden rounded-2xl border bg-card p-6">
+            <div className="flex items-center justify-between">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-brand-primary/12 text-brand-primary">
+                <IconCpu className="size-5" />
+              </span>
+              <span
+                className={
+                  ready
+                    ? 'flex items-center gap-1.5 rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-xs text-success'
+                    : 'rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground'
+                }
+              >
+                {ready ? <span className="size-1.5 animate-pulse rounded-full bg-success" /> : null}
+                {ready ? 'Ready' : 'Not available'}
+              </span>
+            </div>
+            <p className="pt-4 font-serif text-2xl">Private room {index + 1}</p>
+            <p className="pt-1 text-sm leading-6 text-muted-foreground">
+              {roomNote('plain', row.attestation?.mode ?? row.room?.mode ?? null)}
+            </p>
+            {row.attestation === null ? null : (
+              <p className="pt-3 font-mono text-[11px] text-muted-foreground">
+                Next check-in due {when(row.attestation.expires_at)}
+              </p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export default async function RoomsPage() {
+  const config = loadConfig();
+  const viewMode = await currentMode();
+  const technical = viewMode === 'technical';
+  const chain = pageChain(config.rpcUrl);
+  let rooms: Awaited<ReturnType<typeof loadRooms>> | Error;
+  try {
+    rooms = await loadRooms(chain, config.clearing, config.keypolicy);
+  } catch (error) {
+    rooms = error instanceof Error ? error : new Error(String(error));
+  }
+
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-6 px-6 py-8">
+      <div className="max-w-2xl">
+        <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-brand-primary">{term(viewMode, 'rooms')}</p>
+        <h2 className="pt-2 text-3xl font-semibold tracking-tight md:text-4xl">
+          {technical ? (
+            'Rooms'
+          ) : (
+            <>
+              Where the comparing <span className="font-serif font-normal italic">happens.</span>
+            </>
+          )}
+        </h2>
+        <p className="pt-2 text-sm leading-6 text-muted-foreground">
+          {technical
+            ? 'The attested programs this deployment will release a key to. A room is eligible only while its attestation is current, so this list is what could open a good right now — not what ever could.'
+            : 'A private room is a private, isolated compute environment. It is the only place a report and a buyer’s notes are ever opened, for one comparison, and then both are deleted. It has to check in regularly to stay trusted.'}
+        </p>
+      </div>
+
+      {rooms instanceof Error ? (
+        <LoadError error={rooms} rpcUrl={config.rpcUrl} />
+      ) : rooms.length === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{technical ? 'No eligible room' : 'No private room is open right now'}</CardTitle>
+            <CardDescription>
+              {technical
+                ? `No room is registered and current on ${config.keypolicy}. Until one is, no key can be released and no listing can be appraised.`
+                : 'New checks will wait until a room checks in again. Everything already on record, including every result and deletion receipt, is unaffected.'}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
+        <>
+          {technical ? null : <PlainRooms rooms={rooms} />}
+          {technical ? (
+            detailed(rooms)
+          ) : (
+            <details className="group rounded-2xl border bg-card/50 p-5">
+              <summary className="cursor-pointer list-none text-sm font-medium text-muted-foreground group-open:text-foreground">
+                Show the details <span className="text-xs">(each room&rsquo;s full identity record)</span>
+              </summary>
+              <div className="space-y-6 pt-5">{detailed(rooms)}</div>
+            </details>
+          )}
+        </>
       )}
     </main>
   );

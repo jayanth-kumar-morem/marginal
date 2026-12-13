@@ -148,3 +148,13 @@ test("the buckets are shown in the order the deposit was split", () => {
   );
   assert.equal(buckets(job(1))[0]?.amount, "500000000");
 });
+
+test("a job's stages follow its record", async () => {
+  const { stagesDone, STAGES } = await import("./jobs");
+  const settled = (certs: number) => ({ cert_hashes: Array.from({ length: certs }, () => "c") }) as unknown as Settlement;
+  assert.equal(STAGES.length, 4);
+  assert.equal(stagesDone("Requested", null), 1);
+  assert.equal(stagesDone("Computing", null), 2);
+  assert.equal(stagesDone("NoDeal", settled(0)), 3);
+  assert.equal(stagesDone("Deal", settled(1)), 4);
+});

@@ -15,6 +15,8 @@
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Done, Mono, Problem, SwitchField } from '@/components/sell/fields';
+import { ShowDetails } from '@/components/show-details';
+import { useViewMode } from '@/components/view-mode';
 import { near, short } from '@/lib/format';
 
 export function StepPins({
@@ -44,8 +46,9 @@ export function StepPins({
   onHashes: (hashes: string) => void;
   onSet: () => void;
 }) {
-  return (
-    <div className="space-y-4">
+  const technical = useViewMode().mode === 'technical';
+  const choice = (
+    <>
       <SwitchField
         label="follow governance"
         checked={follow}
@@ -85,6 +88,39 @@ export function StepPins({
           )}
         </div>
       )}
+    </>
+  );
+
+  if (!technical) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm leading-6 text-muted-foreground">
+          Choose which private rooms may ever open your report. The recommended choice is any private
+          room the marketplace approves, now or later. A wrong choice can never expose your report:
+          at worst no room can open it, and it can&rsquo;t be sold.
+        </p>
+        <ShowDetails summary="Advanced settings" hint="choose specific room versions">
+          {choice}
+        </ShowDetails>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button size="sm" disabled={!signable || busy || fee === null} onClick={onSet}>
+            {busy ? 'Saving…' : 'Save who can open it'}
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            {fee === null
+              ? 'The key service didn’t answer, so its fee is unknown and nothing will be sent.'
+              : `This stores a small record, for a fee of ${near(fee)}.`}
+          </p>
+        </div>
+        {done ? <Done>Saved: these rules now apply to your report.</Done> : null}
+        {problem === null ? null : <Problem>{problem}</Problem>}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {choice}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" disabled={!signable || busy || fee === null} onClick={onSet}>

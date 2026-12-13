@@ -5,6 +5,8 @@ import { IconCheck, IconMinus, IconX } from '@tabler/icons-react';
 
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { useViewMode } from '@/components/view-mode';
+import { replayCheckName } from '@/lib/copy';
 import {
   Table,
   TableBody,
@@ -36,6 +38,8 @@ interface Report {
 export function ReplayAll({ jobIds }: { jobIds: readonly number[] }) {
   const [reports, setReports] = useState<Record<number, Report | string>>({});
   const [busy, setBusy] = useState(false);
+  const { mode } = useViewMode();
+  const plain = mode === 'plain';
 
   const one = async (jobId: number) => {
     const response = await fetch(`/api/replay/${jobId}`);
@@ -59,7 +63,13 @@ export function ReplayAll({ jobIds }: { jobIds: readonly number[] }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" onClick={all} disabled={busy || jobIds.length === 0}>
-          {busy ? 'Replaying…' : `Replay ${jobIds.length} settlement${jobIds.length === 1 ? '' : 's'}`}
+          {busy
+            ? plain
+              ? 'Checking…'
+              : 'Replaying…'
+            : plain
+              ? `Re-check all ${jobIds.length} results`
+              : `Replay ${jobIds.length} settlement${jobIds.length === 1 ? '' : 's'}`}
         </Button>
         {done.length > 0 && (
           <Badge
@@ -70,7 +80,7 @@ export function ReplayAll({ jobIds }: { jobIds: readonly number[] }) {
                 : 'border-brand-primary/40 bg-brand-primary/10 text-brand-primary'
             }
           >
-            {good.length} of {done.length} re-verified
+            {good.length} of {done.length} {plain ? 'add up' : 're-verified'}
           </Badge>
         )}
       </div>
@@ -79,7 +89,7 @@ export function ReplayAll({ jobIds }: { jobIds: readonly number[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className="w-16">Job</TableHead>
+              <TableHead className="w-16">{plain ? 'Check' : 'Job'}</TableHead>
               <TableHead>Checks</TableHead>
             </TableRow>
           </TableHeader>
@@ -100,8 +110,8 @@ export function ReplayAll({ jobIds }: { jobIds: readonly number[] }) {
                           ) : (
                             <IconX className="mt-0.5 size-3.5 shrink-0 text-brand-primary" />
                           )}
-                          <span className="min-w-40 font-mono">{check.name}</span>
-                          <span className="text-muted-foreground">{check.detail}</span>
+                          <span className={plain ? 'min-w-40' : 'min-w-40 font-mono'}>{replayCheckName(mode, check.name)}</span>
+                          {plain ? null : <span className="text-muted-foreground">{check.detail}</span>}
                         </li>
                       ))}
                     </ul>
